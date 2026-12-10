@@ -155,6 +155,14 @@ export function sendMessage(conversationId: string, content: string): Promise<Me
   );
 }
 
+// Asks again for a reply to the conversation's last message, a user message
+// whose reply failed. The message is not stored a second time.
+export function requestReply(conversationId: string): Promise<MessageExchange> {
+  return request<MessageExchange>(`/conversations/${encodeURIComponent(conversationId)}/reply`, {
+    method: "POST",
+  });
+}
+
 export async function deleteConversation(id: string): Promise<void> {
   await send(`/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

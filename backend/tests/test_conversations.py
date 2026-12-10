@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
@@ -10,6 +11,10 @@ from app.db.models import Message
 from app.providers import ChatMessage, ChatReply, ProviderError
 from app.schemas import MAX_MESSAGE_LENGTH
 from tests.conftest import CLEAR_TABLES, build_app
+
+
+def _time(value: str) -> datetime:
+    return datetime.fromisoformat(value)
 
 
 async def test_create_conversation_with_title(client: AsyncClient) -> None:
@@ -36,6 +41,18 @@ async def test_list_conversations_newest_first(client: AsyncClient) -> None:
 
     assert response.status_code == 200
     assert [c["id"] for c in response.json()] == [second["id"], first["id"]]
+
+
+async def test_sending_a_message_moves_the_conversation_first(client: AsyncClient) -> None:
+    first = (await client.post("/conversations", json={"title": "First"})).json()
+    second = (await client.post("/conversations", json={"title": "Second"})).json()
+
+    await client.post(f"/conversations/{first['id']}/messages", json={"content": "hello"})
+
+    listed = (await client.get("/conversations")).json()
+    assert [c["id"] for c in listed] == [first["id"], second["id"]]
+    assert _time(listed[0]["updated_at"]) > _time(first["updated_at"])
+    assert listed[0]["created_at"] == first["created_at"]
 
 
 async def test_get_conversation_returns_messages(client: AsyncClient) -> None:
@@ -145,6 +162,29 @@ async def test_provider_failure_returns_502_and_keeps_user_message(
 
             stored = (await client.get(f"/conversations/{conversation['id']}")).json()
             assert [(m["role"], m["content"]) for m in stored["messages"]] == [("user", "hello")]
+    finally:
+        await application.state.engine.dispose()
+
+
+async def test_failed_reply_still_moves_the_conversation_first(test_settings: Settings) -> None:
+    application = build_app(test_settings, provider=FailingProvider())
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+        ) as client:
+            first = (await client.post("/conversations", json={"title": "First"})).json()
+            second = (await client.post("/conversations", json={"title": "Second"})).json()
+
+            response = await client.post(
+                f"/conversations/{first['id']}/messages", json={"content": "hello"}
+            )
+
+            assert response.status_code == 502
+            listed = (await client.get("/conversations")).json()
+            ids = [c["id"] for c in listed]
+            assert ids.index(first["id"]) < ids.index(second["id"])
+            moved = next(c for c in listed if c["id"] == first["id"])
+            assert _time(moved["updated_at"]) > _time(first["updated_at"])
     finally:
         await application.state.engine.dispose()
 

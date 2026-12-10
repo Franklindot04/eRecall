@@ -6,6 +6,19 @@ import { checkHealth } from "@/lib/api";
 
 type Status = "checking" | "ok" | "unreachable";
 
+const dots: Record<Status, string> = {
+  checking: "bg-fg-faint",
+  ok: "bg-ok",
+  unreachable: "bg-bad",
+};
+
+const labels: Record<Status, string> = {
+  checking: "Backend: checking",
+  ok: "Backend: ok",
+  unreachable: "Backend: unreachable",
+};
+
+/** A small dot for the backend's health. Its text is for screen readers and the tooltip. */
 export function BackendStatus() {
   const [status, setStatus] = useState<Status>("checking");
 
@@ -19,11 +32,15 @@ export function BackendStatus() {
     return () => controller.abort();
   }, []);
 
-  const label = status === "checking" ? "checking..." : status;
-
   return (
-    <p className="text-sm text-zinc-500" role="status" aria-live="polite">
-      Backend: {label}
+    <p
+      role="status"
+      aria-live="polite"
+      title={labels[status]}
+      className="flex h-9 items-center px-2"
+    >
+      <span aria-hidden="true" className={`block h-2 w-2 rounded-full ${dots[status]}`} />
+      <span className="sr-only">{labels[status]}</span>
     </p>
   );
 }

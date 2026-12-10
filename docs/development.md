@@ -83,7 +83,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. "New conversation" opens a draft that is kept only in the page; it is saved, and added to the list, when its first message is sent. Type a message and press Enter or Send. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a muted line under it says how many and expands to list them. Each conversation in the list has a Delete button; it asks for confirmation in place and deletes the memories from that conversation too. Deleting the open conversation returns to a draft. A link to `/?conversation=<id>` opens that conversation. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not. Drafts the reply was asked to write, such as an email or a README, appear as cards with a Copy button, and code blocks show their language and a Copy button. See [Draft blocks and copy buttons](#draft-blocks-and-copy-buttons).
+Open http://127.0.0.1:3000. The sidebar has a "New conversation" button, a search box for conversation titles, and the conversations grouped as Today, Yesterday, Previous 7 days and Older by their last message. "New conversation" opens a draft that is kept only in the page, with four suggested prompts; it is saved, and added to the list, when its first message is sent. Press Enter to send and Shift+Enter for a new line. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a "Used N memories" chip under it opens a panel that lists them. If a reply fails, a Retry button asks again. When the backend kept your message, Retry asks only for the reply, with `POST /conversations/{id}/reply`, so the message is stored once; when the backend could not be reached, Retry sends the message. Each conversation's menu has Delete; it asks for confirmation in place and deletes the memories from that conversation too. Deleting the open conversation returns to a draft. A link to `/?conversation=<id>` opens that conversation. A dot in the header is green when the backend answers and red when it does not. Drafts the reply was asked to write, such as an email or a README, appear as cards with a Copy button, and code blocks show their language and a Copy button. See [frontend/README.md](../frontend/README.md) for the layout and themes, and [Draft blocks and copy buttons](#draft-blocks-and-copy-buttons).
 
 ### Choosing a provider
 
@@ -125,7 +125,7 @@ Each stored memory is turned into a vector of 1536 numbers by an embedding provi
 
 Before the similarity search, the user's active memories with `applies_to_every_reply` true are added, newest first, at most `ERECALL_EVERY_REPLY_LIMIT` (default 5). They are preferences about how you want replies, such as "The user prefers short answers.", which share no meaning with most messages, so similarity alone would not find them. They come first in the system message, are not repeated by the search, and are sent even when embedding fails. Extraction sets the flag on such preferences: with `fake`, on preferences about answers or replies, such as "I prefer short answers", "Answer in Portuguese" or "Reply without emojis"; with `compatible`, when the model marks the item `"every_reply": true`. A memory that replaces a flagged one keeps the flag. See [ADR 0012](adr/0012-send-reply-preferences-with-every-reply.md).
 
-The response of `POST /conversations/{id}/messages` lists the memories that were sent in `memories_used`, each with `applies_to_every_reply`. Under such a reply, the chat page shows "Used 1 memory" or "Used N memories", which expands to list them. Try it with the fake provider: send "Remember that I like green tea" in one conversation, then "What drink do I like?" in a new one. Then send "I prefer short answers" and ask anything in a new conversation: the list shows the preference with an "Every reply" mark.
+The response of `POST /conversations/{id}/messages` lists the memories that were sent in `memories_used`, each with `applies_to_every_reply`. Under such a reply, the chat page shows a "Used 1 memory" or "Used N memories" chip, which opens a panel that lists them. Try it with the fake provider: send "Remember that I like green tea" in one conversation, then "What drink do I like?" in a new one. Then send "I prefer short answers" and ask anything in a new conversation: the list shows the preference with an "Every reply" mark.
 
 ### Memory upkeep
 
@@ -140,7 +140,7 @@ With the fake provider, send "I like green tea" and then "I like the green tea":
 
 ### Memory controls
 
-The Memories page at http://127.0.0.1:3000/memories, linked from "Memories" in the header, lists memories with their type, text and the conversation they came from. The conversation title links back to it in the chat. Memories you changed show an "Edited" mark. The "Use in every reply" switch on each memory sends it with every reply and shows an "Every reply" mark; it is not counted as an edit. Use Active, Archived and All to filter. Each memory can be edited in place (text and type), archived or restored, and deleted after a second confirming "Delete". "Export" downloads every memory as `erecall-memories.json`.
+The Memories page at http://127.0.0.1:3000/memories, linked from "Memories" in the header, lists memories with their type, text and the conversation they came from. The conversation title links back to it in the chat. Memories you changed show an "Edited" mark. The "Use in every reply" switch on each memory sends it with every reply and shows an "Every reply" mark; it is not counted as an edit. Use the Active, Archived and All tabs, each with a count, the search box and the Fact, Preference, Event and Goal filters to narrow the list. Each memory can be edited in place (text and type), archived or restored, and deleted after a second confirming "Delete". "Export" downloads every memory as `erecall-memories.json`.
 
 The endpoints behind it:
 
@@ -325,12 +325,14 @@ Frontend, from `frontend/`:
 npm ci
 npm run lint
 npm run typecheck
+npm run test
 npm run build
 ```
 
 1. ESLint lints the code with the Next.js rules.
 2. `tsc --noEmit` checks the types.
-3. `next build` confirms the app builds.
+3. Vitest runs the unit tests in `src/lib/*.test.ts`: date grouping, conversation search, memory search and filters, and plain-text copy.
+4. `next build` confirms the app builds.
 
 Markdown checks arrive once there are enough docs to need them.
 
