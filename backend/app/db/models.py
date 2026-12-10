@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -148,6 +149,7 @@ class Memory(Base):
     status: Mapped[str] = mapped_column(
         String(16), default=MemoryStatus.ACTIVE.value, server_default=MemoryStatus.ACTIVE.value
     )
+    edited: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, server_default=func.now()
     )

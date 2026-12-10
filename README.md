@@ -18,9 +18,11 @@ Stage 3: Conversations is done. It added a local PostgreSQL database, stored con
 
 Stage 4: Memory extraction and storage is done. It pulls facts, preferences, events and goals out of user messages after each reply, stores them as memory records linked to the message they came from, and lists them at `GET /memories`.
 
-Stage 5: Memory retrieval is in progress. Each stored memory is embedded and its vector kept in PostgreSQL with pgvector, behind a vector store interface. Before each reply, the memories closest in meaning to the new message are sent to the chat provider, and the chat page shows which ones were used.
+Stage 5: Memory retrieval is done. Each stored memory is embedded and its vector kept in PostgreSQL with pgvector, behind a vector store interface. Before each reply, the memories closest in meaning to the new message are sent to the chat provider, and the chat page shows which ones were used.
 
-Memories cannot yet be reviewed, corrected or deleted from the frontend, and there is no deployed service yet.
+Stage 6: Memory controls and upkeep is in progress. A Memories page lists memories by status and lets you edit, archive, restore, delete and export them. Deleting a conversation deletes its memories. New memories that repeat a stored one are skipped, memories that update one archive it, and event memories expire after a set number of days.
+
+There is no deployed service yet.
 
 ## Planned architecture
 

@@ -4,7 +4,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+
+from app.db.models import MAX_MEMORY_LENGTH
 
 MAX_MESSAGE_LENGTH = 8000
 MAX_TITLE_LENGTH = 200
@@ -12,6 +14,11 @@ MAX_TITLE_LENGTH = 200
 MessageText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_MESSAGE_LENGTH)
 ]
+MemoryText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_MEMORY_LENGTH)
+]
+MemoryTypeName = Literal["fact", "preference", "event", "goal"]
+MemoryStatusName = Literal["active", "archived"]
 TitleText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TITLE_LENGTH)
 ]
@@ -84,10 +91,56 @@ class MemoryRead(BaseModel):
     """A stored memory, with the message and conversation it came from."""
 
     id: uuid.UUID
-    type: Literal["fact", "preference", "event", "goal"]
+    type: MemoryTypeName
     content: str
     confidence: float
-    status: Literal["active", "archived"]
+    status: MemoryStatusName
+    edited: bool
     created_at: datetime
+    updated_at: datetime
     source_message_id: uuid.UUID
     conversation_id: uuid.UUID
+    conversation_title: str | None
+
+
+class MemoryUpdate(BaseModel):
+    """Body for changing a memory. Send at least one field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: MemoryText | None = None
+    type: MemoryTypeName | None = None
+    status: MemoryStatusName | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_field(self) -> MemoryUpdate:
+        """Reject an empty body and explicit nulls."""
+        if not self.model_fields_set:
+            raise ValueError("Send content, type or status.")
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null.")
+        return self
+
+
+class MemoryExportItem(BaseModel):
+    """One memory in the export file, with its source. Vectors are never included."""
+
+    id: uuid.UUID
+    type: MemoryTypeName
+    content: str
+    confidence: float
+    status: MemoryStatusName
+    edited: bool
+    created_at: datetime
+    updated_at: datetime
+    source_message_id: uuid.UUID
+    source_message_text: str
+    conversation_id: uuid.UUID
+    conversation_title: str | None
+
+
+class MemoryExport(BaseModel):
+    """Every memory of the user, active and archived, newest first."""
+
+    memories: list[MemoryExportItem]

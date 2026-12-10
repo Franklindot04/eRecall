@@ -46,6 +46,22 @@ RECENT = [
             [MemoryCandidate("fact", "The user asked to remember: my sister lives in Lagos.", 0.9)],
         ),
         (
+            "I've stopped learning Rust.",
+            [MemoryCandidate("fact", "The user has stopped learning Rust.", 0.8)],
+        ),
+        ("I stopped smoking", [MemoryCandidate("fact", "The user has stopped smoking.", 0.8)]),
+        (
+            "I no longer play chess.",
+            [MemoryCandidate("fact", "The user has stopped playing chess.", 0.8)],
+        ),
+        (
+            "I've stopped learning Rust. I'm learning Go now.",
+            [
+                MemoryCandidate("fact", "The user has stopped learning Rust.", 0.8),
+                MemoryCandidate("goal", "The user is learning Go now.", 0.8),
+            ],
+        ),
+        (
             "My name is Sam. I am learning Rust. I want to build a game.",
             [
                 MemoryCandidate("fact", "The user's name is Sam.", 0.95),
@@ -191,3 +207,16 @@ async def test_language_model_extractor_returns_nothing_on_provider_error() -> N
     provider = ScriptedProvider(error=ProviderError("The provider could not be reached."))
 
     assert await LanguageModelMemoryExtractor(provider).extract("x", RECENT) == []
+
+
+def test_extraction_instruction_defines_types_and_the_change_rule() -> None:
+    for line in (
+        "fact: who the user is and their situation, such as their name, job, where they live",
+        "preference: what the user likes, dislikes or prefers.",
+        "event: something that happened to the user, or is planned, at a point in time.",
+        "goal: something the user is working towards or learning.",
+        "When the user says something about them has ended or changed, write the new",
+        '"The user has stopped learning Rust."',
+        '"The user now lives in Berlin."',
+    ):
+        assert line in SYSTEM_INSTRUCTION

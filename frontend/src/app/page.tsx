@@ -1,18 +1,16 @@
-import { BackendStatus } from "@/components/backend-status";
+import { Suspense } from "react";
+
 import { Chat } from "@/components/chat";
+import { SiteHeader } from "@/components/site-header";
 
 export default function Home() {
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">eRecall</h1>
-          <p className="text-xs text-zinc-500">A memory-first chat assistant.</p>
-        </div>
-        <BackendStatus />
-      </header>
+      <SiteHeader />
       <main className="flex min-h-0 flex-1">
-        <Chat />
+        <Suspense fallback={<p className="p-4 text-sm text-zinc-500">Loading...</p>}>
+          <Chat />
+        </Suspense>
       </main>
     </div>
   );

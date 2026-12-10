@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     # Embedding models give loosely related texts low cosine similarity, so 0.15 keeps
     # related memories while still dropping unrelated ones.
     retrieval_min_similarity: Annotated[float, Field(ge=-1, le=1)] = 0.15
+    # A new memory is compared with the user's active memories at or above this
+    # similarity to decide whether to keep it, skip it or let it replace them.
+    memory_reconcile_min_similarity: Annotated[float, Field(ge=-1, le=1)] = 0.6
+    # Event memories not changed for this many days are archived by the
+    # archive_stale_memories command. Other types never expire.
+    event_memory_days: Annotated[int, Field(ge=1)] = 90
 
     @field_validator("cors_origins", mode="before")
     @classmethod

@@ -11,7 +11,12 @@ from app.conversations import router as conversations_router
 from app.db.session import create_engine, create_session_factory
 from app.embeddings import EmbeddingProvider, build_embedding_provider
 from app.memories import router as memories_router
-from app.memory import MemoryExtractor, build_memory_extractor
+from app.memory import (
+    MemoryExtractor,
+    MemoryReconciler,
+    build_memory_extractor,
+    build_memory_reconciler,
+)
 from app.providers import ChatProvider, build_provider
 from app.vectors import VectorStore, build_vector_store
 
@@ -22,12 +27,13 @@ def create_app(
     memory_extractor: MemoryExtractor | None = None,
     embedder: EmbeddingProvider | None = None,
     vector_store: VectorStore | None = None,
+    memory_reconciler: MemoryReconciler | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
     Stops with a clear message when a required setting is missing or wrong.
-    Without a memory_extractor, embedder or vector_store, each is chosen from
-    the settings.
+    Without a memory_extractor, embedder, vector_store or memory_reconciler,
+    each is chosen from the settings.
     """
     settings = settings or get_settings()
     engine = create_engine(settings.require_database_url())
@@ -49,12 +55,16 @@ def create_app(
     application.state.memory_extractor = memory_extractor or build_memory_extractor(
         settings, application.state.provider
     )
+    application.state.memory_reconciler = memory_reconciler or build_memory_reconciler(
+        settings, application.state.provider
+    )
 
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
+        expose_headers=["Content-Disposition"],
     )
 
     @application.get("/health")

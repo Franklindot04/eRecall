@@ -11,9 +11,13 @@ This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It s
 | `GET /conversations` | Lists conversations, newest first. |
 | `GET /conversations/{id}` | Returns one conversation with its messages, oldest first. 404 if it does not exist. |
 | `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. The draft instruction is sent first, then the related memories as one system message; neither is stored. Returns the user message, the reply, and `memories_used`: a list of `{id, type, content}` for the memories that were sent. Returns 502 with a plain message if the provider fails; the user message is kept. After a successful reply, memory extraction for the user message runs in the background. |
-| `GET /memories` | Lists the local user's active memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `created_at`, `source_message_id` and `conversation_id`. Optional query parameter `conversation_id` limits the list to one conversation. |
+| `DELETE /conversations/{id}` | Deletes a conversation with its messages and their memories. Each memory's vector is removed from the vector store first. Returns 204, or 404 if it does not exist. |
+| `GET /memories` | Lists the local user's memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `edited`, `created_at`, `updated_at`, `source_message_id`, `conversation_id` and `conversation_title`. Query parameter `status` is `active` (the default), `archived` or `all`. Optional `conversation_id` limits the list to one conversation. |
+| `PATCH /memories/{id}` | Body: any of `content` (1 to 500 characters), `type` and `status` (`active` or `archived`). New content is embedded again and its vector upserted. A change to content or type sets `edited` to true and `confidence` to 1.0. A status change is copied to the vector store. Returns the memory, or 404. |
+| `DELETE /memories/{id}` | Deletes the memory and its vector. Returns 204, or 404. |
+| `GET /memories/export` | Downloads every memory, active and archived, as `erecall-memories.json`: `{"memories": [...]}` with type, content, confidence, status, `edited`, `created_at`, `updated_at`, the source message id and text, and the conversation id and title. Vectors are never included. |
 
-A conversation without a title takes the start of its first message as its title.
+A conversation without a title takes the start of its first message as its title. Every route works on the local user's data only; another user's conversation or memory returns 404.
 
 ## What is here
 
@@ -26,12 +30,12 @@ A conversation without a title takes the start of its first message as its title
 7. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, and the session factory.
 8. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
 9. `app/chat/`: the draft instruction sent first with every chat request.
-10. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
+10. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the `MemoryReconciler` protocol with `FakeMemoryReconciler` and `LanguageModelMemoryReconciler` in `reconcile.py`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
 11. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
 12. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
-13. `app/maintenance/`: local upkeep commands, such as removing empty conversations.
+13. `app/maintenance/`: upkeep commands: removing empty conversations and archiving old event memories.
 14. `migrations/` and `alembic.ini`: database migrations.
-15. `tests/`: tests for the API, the providers, memory extraction, embeddings, the vector store, retrieval, the draft instruction, the cleanup command, health and CORS.
+15. `tests/`: tests for the API, the providers, memory extraction, reconciliation, memory controls, embeddings, the vector store, retrieval, the draft instruction, the upkeep commands, the migrations, health and CORS.
 16. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
 17. `uv.lock`: the locked dependency versions.
 18. `.python-version`: the Python version, 3.14.
@@ -63,7 +67,7 @@ The API listens on http://127.0.0.1:8000. Try http://127.0.0.1:8000/health, or h
 
 ## See extracted memories
 
-With the fake provider, sentences such as "Remember that I like green tea", "My name is Ada" or "I want to learn to swim" produce memories. Send one and list the memories:
+With the fake provider, sentences such as "Remember that I like green tea", "My name is Ada", "I want to learn to swim" or "I've stopped learning Rust" produce memories. Send one and list the memories:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/conversations
@@ -83,6 +87,15 @@ The last call returns a `preference` memory with the content "The user likes gre
 With the fake provider, send "Remember that I like green tea" in one conversation and "What drink do I like?" in a new one. The second response has the tea memory in `memories_used`.
 
 Archived memories and memories without a vector are never used. Deleting a memory, or the message, conversation or user it came from, removes its vector in the same transaction.
+
+## How new memories are reconciled
+
+1. A candidate whose text matches an active memory, ignoring case and surrounding spaces, is skipped.
+2. Otherwise it is embedded, and the vector store gives the user's three most similar active memories at or above `ERECALL_MEMORY_RECONCILE_MIN_SIMILARITY`.
+3. The reconciler chosen by `ERECALL_LLM_PROVIDER` decides: `keep`, `skip`, or `replace`, which stores the new memory and archives the listed ones in the database and the vector store. The reconciler also gets the text of the user message the candidate came from. `FakeMemoryReconciler` skips when a memory of the same type has similarity 0.9 or more; otherwise, when the message holds "stopped", "no longer", "quit" or "don't ... anymore", it replaces the memories with similarity 0.6 or more; otherwise it keeps. `LanguageModelMemoryReconciler` sends the message, cut to 1000 characters, the new memory and the existing memories numbered from 1, and asks the chat provider for `{"decision": "keep" | "skip" | "replace", "replace": [number, ...]}`. It replaces when the new memory updates or contradicts an existing one, or when the message says an existing one is no longer true.
+4. Any error or reply that cannot be read keeps the new memory. Only ids and error types are logged.
+
+Candidates from one message are handled one at a time, so a later one is compared with an earlier one. See [ADR 0010](../docs/adr/0010-reconcile-new-memories-and-let-users-control-them.md).
 
 ## Draft blocks
 
@@ -107,6 +120,15 @@ uv run python -m app.maintenance.remove_empty_conversations
 ```
 
 The first prints how many of the local user's conversations have no messages, without deleting anything. The second deletes them and prints the count. Conversations with messages are never touched. It is for local use only.
+
+## Archive old event memories
+
+```bash
+uv run python -m app.maintenance.archive_stale_memories --dry-run
+uv run python -m app.maintenance.archive_stale_memories
+```
+
+The first prints how many active event memories have not changed for `ERECALL_EVENT_MEMORY_DAYS` days (default 90), without changing anything. The second archives them, sets their vectors to archived, and prints the count. Facts, preferences, goals and memories the user edited are never archived by it.
 
 ## Check it
 
@@ -138,6 +160,8 @@ The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They ru
 | `ERECALL_EMBEDDING_MODEL` | none | Embedding model. Required for `compatible`. |
 | `ERECALL_RETRIEVAL_LIMIT` | `5` | Most memories added to one reply, from 1 to 50. |
 | `ERECALL_RETRIEVAL_MIN_SIMILARITY` | `0.15` | Lowest cosine similarity, from -1 to 1, for a memory to be used. |
+| `ERECALL_MEMORY_RECONCILE_MIN_SIMILARITY` | `0.6` | Lowest cosine similarity, from -1 to 1, for a stored memory to be compared with a new one. |
+| `ERECALL_EVENT_MEMORY_DAYS` | `90` | Days without a change after which the archive command archives an event memory. |
 
 Environment variables take priority over `backend/.env`. Empty values count as not set.
 

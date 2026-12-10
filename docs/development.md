@@ -56,7 +56,7 @@ uv sync
 uv run alembic upgrade head
 ```
 
-The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table. The third creates the `vector` extension and the `memory_embeddings` table.
+The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table. The third creates the `vector` extension and the `memory_embeddings` table. The fourth adds `memories.edited`, which is true once you change a memory's text or type.
 
 If you already had memories before the third migration, give them vectors once:
 
@@ -82,7 +82,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. "New conversation" opens a draft that is kept only in the page; it is saved, and added to the list, when its first message is sent. Type a message and press Enter or Send. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a muted line under it says how many and expands to list them. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not. Drafts the reply was asked to write, such as an email or a README, appear as cards with a Copy button, and code blocks show their language and a Copy button. See [Draft blocks and copy buttons](#draft-blocks-and-copy-buttons).
+Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. "New conversation" opens a draft that is kept only in the page; it is saved, and added to the list, when its first message is sent. Type a message and press Enter or Send. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a muted line under it says how many and expands to list them. Each conversation in the list has a Delete button; it asks for confirmation in place and deletes the memories from that conversation too. Deleting the open conversation returns to a draft. A link to `/?conversation=<id>` opens that conversation. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not. Drafts the reply was asked to write, such as an email or a README, appear as cards with a Copy button, and code blocks show their language and a Copy button. See [Draft blocks and copy buttons](#draft-blocks-and-copy-buttons).
 
 ### Choosing a provider
 
@@ -97,8 +97,8 @@ If the provider fails, the API returns status 502 with a plain message, keeps th
 
 After each reply is stored, the backend looks for things worth keeping in the user message and stores them as memory records. This runs in the background, so the reply never waits for it. The provider setting also picks the extractor:
 
-1. With `fake`, `FakeMemoryExtractor` matches clear first-person sentences such as "Remember that ...", "My name is ...", "I like ...", "I don't like ...", "I am learning ..." and "I want to ...". Anything else gives no memories.
-2. With `compatible`, `LanguageModelMemoryExtractor` asks the same service for a JSON list of memories and keeps only the items that pass validation.
+1. With `fake`, `FakeMemoryExtractor` matches clear first-person sentences such as "Remember that ...", "My name is ...", "I like ...", "I don't like ...", "I am learning ...", "I want to ..." and "I've stopped ..." or "I no longer ...". The last two give a fact such as "The user has stopped learning Rust." Anything else gives no memories.
+2. With `compatible`, `LanguageModelMemoryExtractor` asks the same service for a JSON list of memories and keeps only the items that pass validation. Its instruction defines each type: a fact is who the user is and their situation, a preference is what they like, dislike or prefer, an event is something that happened or is planned at a point in time, and a goal is something they are working towards or learning. When the user says something about them ended or changed, it writes the new situation, such as "The user now lives in Berlin."
 
 Set `ERECALL_MEMORY_EXTRACTION_ENABLED=false` in `backend/.env` to turn extraction off. If the provider failed and the API returned 502, no extraction runs. See [ADR 0007](adr/0007-store-memories-as-records-linked-to-source-messages.md).
 
@@ -110,7 +110,7 @@ curl -s -X POST http://127.0.0.1:8000/conversations/<conversation id>/messages -
 curl -s http://127.0.0.1:8000/memories
 ```
 
-`GET /memories` lists the active memories, newest first, each with its type, content, confidence, `source_message_id` and `conversation_id`. Add `?conversation_id=<conversation id>` to see one conversation's memories. You can also open http://127.0.0.1:8000/docs and call the endpoints from there. The frontend does not list stored memories yet.
+`GET /memories` lists the active memories, newest first, each with its type, content, confidence, status, `edited`, `created_at`, `updated_at`, `source_message_id`, `conversation_id` and `conversation_title`. Add `?status=archived` or `?status=all` to see archived memories, and `?conversation_id=<conversation id>` to see one conversation's memories. You can also open http://127.0.0.1:8000/docs and call the endpoints from there, or open the Memories page in the frontend. See [Memory controls](#memory-controls).
 
 ### Memory retrieval
 
@@ -123,6 +123,43 @@ Each stored memory is turned into a vector of 1536 numbers by an embedding provi
 5. If embedding or search fails while answering, the reply goes ahead without memories.
 
 The response of `POST /conversations/{id}/messages` lists the memories that were sent in `memories_used`. Under such a reply, the chat page shows "Used 1 memory" or "Used N memories", which expands to list them. Try it with the fake provider: send "Remember that I like green tea" in one conversation, then "What drink do I like?" in a new one.
+
+### Memory upkeep
+
+Before a new memory is stored, it is compared with what is already there. See [ADR 0010](adr/0010-reconcile-new-memories-and-let-users-control-them.md).
+
+1. A memory whose text matches an active memory, ignoring case and surrounding spaces, is skipped.
+2. Otherwise it is embedded, and the three most similar active memories with a cosine similarity of at least `ERECALL_MEMORY_RECONCILE_MIN_SIMILARITY` (default 0.6) are found.
+3. A reconciler decides: keep the new memory, skip it because it repeats one, or keep it and archive the ones it replaces. It also gets the user message the memory came from. With `fake`, `FakeMemoryReconciler` skips when a memory of the same type has a similarity of 0.9 or more. Otherwise, when the message holds a clear ending phrase ("stopped", "no longer", "quit" or "don't ... anymore"), it replaces the memories with a similarity of 0.6 or more. Otherwise it keeps. With `compatible`, `LanguageModelMemoryReconciler` sends the message, cut to 1000 characters, with the memories and asks the chat service. It replaces when the new memory updates or contradicts one about the same thing, or when the message says an existing memory is no longer true.
+4. Any error keeps the new memory. Archived memories are archived in the vector store too, so retrieval stops using them.
+
+With the fake provider, send "I like green tea" and then "I like the green tea": the second is skipped. Send "I am learning Rust" and then "I've stopped learning Rust. I'm learning Go now.": "The user is learning Rust." is archived, and "The user has stopped learning Rust." and "The user is learning Go now." are active.
+
+### Memory controls
+
+The Memories page at http://127.0.0.1:3000/memories, linked from "Memories" in the header, lists memories with their type, text and the conversation they came from. The conversation title links back to it in the chat. Memories you changed show an "Edited" mark. Use Active, Archived and All to filter. Each memory can be edited in place (text and type), archived or restored, and deleted after a second confirming "Delete". "Export" downloads every memory as `erecall-memories.json`.
+
+The endpoints behind it:
+
+1. `PATCH /memories/{id}` with any of `content`, `type` and `status`. A new text is embedded again. A change to text or type sets `edited` to true and confidence to 1.0.
+2. `DELETE /memories/{id}` deletes the memory and its vector.
+3. `GET /memories/export` returns every memory, active and archived, with its source message text and conversation, as a JSON file. Vectors are never included.
+4. `DELETE /conversations/{id}` deletes a conversation with its messages, memories and vectors.
+
+Unknown ids, and ids that belong to another user, return 404.
+
+### Archiving old event memories
+
+Events, such as a trip next week, stop being true. Facts, preferences and goals do not. From `backend/`:
+
+```bash
+uv run python -m app.maintenance.archive_stale_memories --dry-run
+uv run python -m app.maintenance.archive_stale_memories
+```
+
+1. `--dry-run` prints how many active event memories have an `updated_at` older than `ERECALL_EVENT_MEMORY_DAYS` (default 90), and changes nothing.
+2. Without it, those memories are archived, their vectors get the archived status, and the count is printed.
+3. Memories you edited are never archived by it. Restoring an archived memory gives it a new `updated_at`.
 
 ### Draft blocks and copy buttons
 
@@ -189,6 +226,8 @@ Root `.env`, read by Docker Compose:
 | `ERECALL_EMBEDDING_MODEL` | none | Embedding model sent to `{ERECALL_LLM_BASE_URL}/embeddings`. Required for `compatible`. |
 | `ERECALL_RETRIEVAL_LIMIT` | `5` | Most memories added to one reply, from 1 to 50. |
 | `ERECALL_RETRIEVAL_MIN_SIMILARITY` | `0.15` | Lowest cosine similarity, from -1 to 1, for a memory to be used. |
+| `ERECALL_MEMORY_RECONCILE_MIN_SIMILARITY` | `0.6` | Lowest cosine similarity, from -1 to 1, for a stored memory to be compared with a new one. |
+| `ERECALL_EVENT_MEMORY_DAYS` | `90` | Days without a change after which the archive command archives an event memory. |
 
 Frontend, in `frontend/.env.local`:
 
