@@ -1,17 +1,16 @@
 """Routes for conversations and their messages."""
 
 import uuid
-from collections.abc import AsyncIterator
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.config import Settings
-from app.db.models import Conversation, Message, MessageRole, User
-from app.providers import ChatMessage, ChatProvider, ProviderError
+from app.db.models import Conversation, Message, MessageRole
+from app.dependencies import LocalUserDep, MemoryExtractorDep, ProviderDep, SessionDep
+from app.memory import extract_memories_for_message
+from app.providers import ChatMessage, ProviderError
 from app.schemas import (
     MAX_TITLE_LENGTH,
     ConversationCreate,
@@ -23,46 +22,6 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
-
-
-async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """Open a database session for one request."""
-    factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
-    async with factory() as session:
-        yield session
-
-
-def get_provider(request: Request) -> ChatProvider:
-    """Return the chat provider chosen at startup."""
-    provider: ChatProvider = request.app.state.provider
-    return provider
-
-
-async def get_local_user_id(
-    request: Request, session: Annotated[AsyncSession, Depends(get_session)]
-) -> uuid.UUID:
-    """Find the local user created by the first migration.
-
-    The user is looked up by the display name in ERECALL_LOCAL_USER_NAME.
-    """
-    settings: Settings = request.app.state.settings
-    user_id = await session.scalar(
-        select(User.id)
-        .where(User.display_name == settings.local_user_name)
-        .order_by(User.created_at)
-        .limit(1)
-    )
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="The local user was not found. Run the database migrations.",
-        )
-    return user_id
-
-
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
-ProviderDep = Annotated[ChatProvider, Depends(get_provider)]
-LocalUserDep = Annotated[uuid.UUID, Depends(get_local_user_id)]
 
 
 async def _load_conversation(
@@ -117,14 +76,19 @@ async def get_conversation(
 async def send_message(
     conversation_id: uuid.UUID,
     body: MessageCreate,
+    request: Request,
+    background_tasks: BackgroundTasks,
     session: SessionDep,
     user_id: LocalUserDep,
     provider: ProviderDep,
+    extractor: MemoryExtractorDep,
 ) -> MessageExchange:
     """Store the user message, ask the provider for a reply, and store the reply.
 
     The user message is saved before the provider is called, so it is kept even
-    when the provider fails.
+    when the provider fails. Once the reply is stored, memory extraction for the
+    user message is scheduled to run after the response is sent, with its own
+    database session. The response never waits for it.
     """
     conversation = await _load_conversation(session, conversation_id, user_id)
 
@@ -155,6 +119,14 @@ async def send_message(
     session.add(assistant_message)
     conversation.messages.append(assistant_message)
     await session.commit()
+
+    if extractor is not None:
+        background_tasks.add_task(
+            extract_memories_for_message,
+            request.app.state.session_factory,
+            extractor,
+            user_message.id,
+        )
 
     return MessageExchange(
         user_message=MessageRead.model_validate(user_message),

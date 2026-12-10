@@ -56,7 +56,7 @@ uv sync
 uv run alembic upgrade head
 ```
 
-The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user.
+The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table.
 
 ### 4. Start the backend
 
@@ -87,6 +87,25 @@ Open http://127.0.0.1:3000. The left side lists conversations and has a "New con
 
 If the provider fails, the API returns status 502 with a plain message, keeps the user message, and the page shows the message. See [ADR 0006](adr/0006-use-a-chat-completions-compatible-provider-interface.md).
 
+### Memory extraction
+
+After each reply is stored, the backend looks for things worth keeping in the user message and stores them as memory records. This runs in the background, so the reply never waits for it. The provider setting also picks the extractor:
+
+1. With `fake`, `FakeMemoryExtractor` matches clear first-person sentences such as "Remember that ...", "My name is ...", "I like ...", "I don't like ...", "I am learning ..." and "I want to ...". Anything else gives no memories.
+2. With `compatible`, `LanguageModelMemoryExtractor` asks the same service for a JSON list of memories and keeps only the items that pass validation.
+
+Set `ERECALL_MEMORY_EXTRACTION_ENABLED=false` in `backend/.env` to turn extraction off. If the provider failed and the API returned 502, no extraction runs. See [ADR 0007](adr/0007-store-memories-as-records-linked-to-source-messages.md).
+
+To see extracted memories locally, with the backend running on the fake provider:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/conversations
+curl -s -X POST http://127.0.0.1:8000/conversations/<conversation id>/messages -H "Content-Type: application/json" -d '{"content": "Remember that I like green tea"}'
+curl -s http://127.0.0.1:8000/memories
+```
+
+`GET /memories` lists the active memories, newest first, each with its type, content, confidence, `source_message_id` and `conversation_id`. Add `?conversation_id=<conversation id>` to see one conversation's memories. You can also open http://127.0.0.1:8000/docs and call the endpoints from there. The frontend does not show memories yet.
+
 ### Environment variables
 
 Root `.env`, read by Docker Compose:
@@ -108,6 +127,7 @@ Root `.env`, read by Docker Compose:
 | `ERECALL_LLM_API_KEY` | none | Bearer key for the service. Required for `compatible`. Never logged or returned. |
 | `ERECALL_LLM_MODEL` | none | Model name sent with each request. Required for `compatible`. |
 | `ERECALL_LLM_TIMEOUT_SECONDS` | `60` | How long to wait for a reply. |
+| `ERECALL_MEMORY_EXTRACTION_ENABLED` | `true` | Set to `false` to stop extracting memories from new messages. |
 
 Frontend, in `frontend/.env.local`:
 
@@ -133,7 +153,7 @@ uv run pytest
 
 1. ruff lints and formats the code, with a line length of 100.
 2. mypy checks `app/` in strict mode.
-3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation and message tables around each test.
+3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation, message and memory tables around each test.
 
 Frontend, from `frontend/`:
 

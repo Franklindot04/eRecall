@@ -67,3 +67,16 @@ class MessageExchange(BaseModel):
 
     user_message: MessageRead
     assistant_message: MessageRead
+
+
+class MemoryRead(BaseModel):
+    """A stored memory, with the message and conversation it came from."""
+
+    id: uuid.UUID
+    type: Literal["fact", "preference", "event", "goal"]
+    content: str
+    confidence: float
+    status: Literal["active", "archived"]
+    created_at: datetime
+    source_message_id: uuid.UUID
+    conversation_id: uuid.UUID

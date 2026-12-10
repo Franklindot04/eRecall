@@ -14,9 +14,11 @@ Stage 1: Repository foundation is done.
 
 Stage 2: Application skeleton is done.
 
-Stage 3: Conversations is in progress. This stage adds a local PostgreSQL database, stored conversations and messages, a chat provider interface with a fake provider and a chat completions compatible provider, and a chat page in the frontend.
+Stage 3: Conversations is done. It added a local PostgreSQL database, stored conversations and messages, a chat provider interface with a fake provider and a chat completions compatible provider, and a chat page in the frontend.
 
-There is no memory engine or deployed service yet.
+Stage 4: Memory extraction and storage is in progress. This stage pulls facts, preferences, events and goals out of user messages after each reply, stores them as memory records linked to the message they came from, and lists them at `GET /memories`.
+
+Memories are not yet used in replies or shown in the frontend, and there is no deployed service yet.
 
 ## Planned architecture
 
