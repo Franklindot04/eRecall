@@ -1,6 +1,6 @@
 # Repository Structure
 
-The repository is small during Stage 1. Each folder exists to show where later work will go, and each one has a README.
+The repository is small during the early stages. Each folder shows where work goes, and each one has a README.
 
 ## Top-level folders
 
@@ -18,11 +18,11 @@ docs/
 
 ### 1. `backend/`
 
-The API and backend services. Planned stack: Python, FastAPI and Pydantic. See [backend/README.md](../backend/README.md).
+The API and backend services, built with Python, FastAPI and Pydantic and managed with uv. See [backend/README.md](../backend/README.md).
 
 ### 2. `frontend/`
 
-The client application. Planned stack: Next.js, TypeScript and Tailwind CSS. See [frontend/README.md](../frontend/README.md).
+The client application, built with Next.js, TypeScript and Tailwind CSS. See [frontend/README.md](../frontend/README.md).
 
 ### 3. `shared/`
 
@@ -42,14 +42,14 @@ Architecture, development notes, the roadmap and the [Architecture Decision Reco
 
 ### 7. `.github/`
 
-Issue and pull request templates.
+The CI workflow in `workflows/ci.yml`, and issue and pull request templates.
 
 ## Not in the repository yet
 
-1. Application code.
-2. Generated framework scaffolding.
+1. Conversation, memory and retrieval code.
+2. Shared schemas and contracts in `shared/`.
 3. Container or deployment configuration.
-4. Dependency manifests.
+4. Storage services such as PostgreSQL, Qdrant and Redis.
 5. Sample credentials or secrets.
 
 The reasons are in [ADR 0002](adr/0002-establish-repository-structure.md) and [ADR 0004](adr/0004-document-technology-direction-before-implementation.md).
