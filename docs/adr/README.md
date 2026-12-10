@@ -1,0 +1,20 @@
+# Architecture Decision Records
+
+An Architecture Decision Record (ADR) captures one decision that shapes the project, and why it was made.
+
+## Records
+
+1. [ADR 0001: Record Architecture Decisions](0001-record-architecture-decisions.md)
+2. [ADR 0002: Establish Repository Structure](0002-establish-repository-structure.md)
+3. [ADR 0003: Adopt Layered Memory-First Architecture](0003-adopt-layered-memory-first-architecture.md)
+4. [ADR 0004: Document Technology Direction Before Implementation](0004-document-technology-direction-before-implementation.md)
+5. [ADR 0005: Require Provider Abstractions for Language Model and Embedding Services](0005-require-provider-abstractions-for-model-and-embedding-services.md)
+
+## Writing a new ADR
+
+1. Use the next free four-digit number and a short kebab-case title, for example `0006-choose-queue-backend.md`.
+2. Include four sections: Status, Context, Decision and Consequences.
+3. Keep it to one decision.
+4. Add it to the list above.
+
+Edit an accepted ADR only to fix a mistake in the record. To change a decision, write a new ADR that supersedes the old one and update the old one's status.

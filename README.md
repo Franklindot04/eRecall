@@ -1,1 +1,111 @@
 # eRecall
+
+eRecall (Enhanced Recall) is a memory-first chat assistant. It keeps useful context from past conversations and lets the user see, correct and delete what it remembers.
+
+## Problem
+
+Most chat assistants only work with the current conversation. Preferences, corrections and long-running goals get lost between sessions, or end up stored inside a provider in a way the user cannot inspect.
+
+eRecall treats memory as its own part of the system. Memories are stored as records the project owns, retrieved when they are relevant, and kept under the user's control.
+
+## Status
+
+Stage 1: Repository foundation is in progress. This stage sets up the repository, the contribution rules, the planned architecture and the first decision records.
+
+There is no application code yet. There is no backend, frontend, memory engine or deployed service.
+
+## Planned architecture
+
+```text
+Client / Frontend
+        |
+API / Application Layer
+        |
+Core Services
+        |
+Memory System
+        |
+Persistence / Retrieval Infrastructure
+        |
+External Providers
+```
+
+1. Client: conversations, memory review and user controls.
+2. API layer: request validation, authentication boundaries and calls into core services.
+3. Core services: conversation handling, memory extraction, retrieval, upkeep and evaluation.
+4. Memory system: structured memory records with source, lifecycle state and deletion.
+5. Persistence and retrieval: structured storage, vector search, and caching or background work when needed.
+6. Providers: language models and embedding services behind project-owned interfaces.
+
+See [Architecture](docs/architecture.md) for each layer's job.
+
+## Memory concepts
+
+1. Conversation history: the messages exchanged in a conversation.
+2. Extracted memories: facts, preferences or events pulled out of conversations and stored as records.
+3. Retrieved context: the memories picked for one conversation turn.
+4. Memory upkeep: merging, updating, expiring and deleting records over time.
+5. User control: the user can see every stored memory and remove it.
+
+## Technology direction
+
+1. Frontend: Next.js, TypeScript, Tailwind CSS.
+2. Backend: Python, FastAPI, Pydantic.
+3. Structured storage: PostgreSQL.
+4. Vector storage: Qdrant.
+5. Caching and background work: Redis, once a workflow needs it.
+6. Delivery: Docker and GitHub Actions.
+7. Observability: OpenTelemetry, Prometheus and Grafana.
+8. Providers: language models and embedding services behind provider interfaces.
+
+None of these are installed or configured yet. They are added in the stage that first needs them. See [ADR 0004](docs/adr/0004-document-technology-direction-before-implementation.md).
+
+## Repository layout
+
+```text
+.
+|-- backend/            API and backend services (planned)
+|-- frontend/           Client application (planned)
+|-- shared/             Shared contracts and schemas (planned)
+|-- tests/              Cross-project and integration tests (planned)
+|-- infrastructure/     Deployment and operations files (planned)
+|-- docs/               Architecture, development notes, roadmap and ADRs
+|-- .github/            Issue and pull request templates
+|-- CONTRIBUTING.md     How to contribute
+|-- SECURITY.md         How to report a vulnerability
+|-- CODE_OF_CONDUCT.md  Community rules
+|-- LICENSE             MIT license
+```
+
+See [Repository structure](docs/repository-structure.md) for why each folder exists.
+
+## Development
+
+There is nothing to run yet. Tooling for formatting, linting, type checks and tests arrives with the code it checks in Stage 2.
+
+See [Development workflow](docs/development.md) and [Contributing](CONTRIBUTING.md).
+
+## Roadmap
+
+1. Stage 1: Repository foundation
+2. Stage 2: Application skeleton
+3. Stage 3: Conversations
+4. Stage 4: Memory extraction and storage
+5. Stage 5: Memory retrieval
+6. Stage 6: Memory controls and upkeep
+7. Stage 7: Evaluation and observability
+8. Stage 8: Deployment and v1.0.0
+
+See [Roadmap](docs/roadmap.md) for what each stage covers.
+
+## Contributing
+
+Every change starts from an issue. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## Security
+
+Do not commit credentials, tokens, private keys or user data. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+eRecall is released under the [MIT License](LICENSE).
