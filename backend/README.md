@@ -28,12 +28,13 @@ A conversation without a title takes the start of its first message as its title
 9. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
 10. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
 11. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
-12. `migrations/` and `alembic.ini`: database migrations.
-13. `tests/`: tests for the API, the providers, memory extraction, embeddings, the vector store, retrieval, health and CORS.
-14. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
-15. `uv.lock`: the locked dependency versions.
-16. `.python-version`: the Python version, 3.14.
-17. `.env.example`: every backend variable, with empty values.
+12. `app/maintenance/`: local upkeep commands, such as removing empty conversations.
+13. `migrations/` and `alembic.ini`: database migrations.
+14. `tests/`: tests for the API, the providers, memory extraction, embeddings, the vector store, retrieval, the cleanup command, health and CORS.
+15. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
+16. `uv.lock`: the locked dependency versions.
+17. `.python-version`: the Python version, 3.14.
+18. `.env.example`: every backend variable, with empty values.
 
 ## Requirements
 
@@ -90,6 +91,17 @@ uv run python -m app.embeddings.reindex
 ```
 
 The first fills in vectors only for active memories that have none. The second embeds every active memory again, which is needed after changing the embedding model. `--batch-size` sets how many memories go in one request (default 100). It uses the embedding provider and vector store chosen by the settings and prints counts only. Running it after switching `ERECALL_VECTOR_STORE` is how memories move to a new store.
+
+## Remove empty conversations
+
+Earlier versions of the chat page saved a conversation as soon as "New conversation" was clicked, which could leave conversations with no messages. To remove them from your local database:
+
+```bash
+uv run python -m app.maintenance.remove_empty_conversations --dry-run
+uv run python -m app.maintenance.remove_empty_conversations
+```
+
+The first prints how many of the local user's conversations have no messages, without deleting anything. The second deletes them and prints the count. Conversations with messages are never touched. It is for local use only.
 
 ## Check it
 
