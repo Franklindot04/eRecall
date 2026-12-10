@@ -1,6 +1,6 @@
 # Backend
 
-This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It stores conversations, messages and memories in PostgreSQL, gets replies from a chat provider, and extracts memories from user messages.
+This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It stores conversations, messages and memories in PostgreSQL, gets replies from a chat provider, extracts memories from user messages, and retrieves related memories for each new message.
 
 ## Endpoints
 
@@ -10,14 +10,14 @@ This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It s
 | `POST /conversations` | Creates a conversation for the local user. Body: `{"title": "..."}`, optional. |
 | `GET /conversations` | Lists conversations, newest first. |
 | `GET /conversations/{id}` | Returns one conversation with its messages, oldest first. 404 if it does not exist. |
-| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. Returns 502 with a plain message if the provider fails; the user message is kept. After a successful reply, memory extraction for the user message runs in the background. |
+| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. Memories related to the message are sent first, as one system message that is not stored. Returns the user message, the reply, and `memories_used`: a list of `{id, type, content}` for the memories that were sent. Returns 502 with a plain message if the provider fails; the user message is kept. After a successful reply, memory extraction for the user message runs in the background. |
 | `GET /memories` | Lists the local user's active memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `created_at`, `source_message_id` and `conversation_id`. Optional query parameter `conversation_id` limits the list to one conversation. |
 
 A conversation without a title takes the start of its first message as its title.
 
 ## What is here
 
-1. `app/main.py`: builds the FastAPI app, the database engine, the chat provider and CORS.
+1. `app/main.py`: builds the FastAPI app, the database engine, the chat provider, the embedding provider, the vector store and CORS.
 2. `app/config.py`: reads settings from environment variables and `backend/.env` with pydantic-settings.
 3. `app/dependencies.py`: request dependencies shared by the routes.
 4. `app/conversations.py`: the conversation routes.
@@ -25,18 +25,20 @@ A conversation without a title takes the start of its first message as its title
 6. `app/schemas.py`: request and response models.
 7. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, and the session factory.
 8. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
-9. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor` and the service that stores extracted memories.
-10. `migrations/` and `alembic.ini`: database migrations.
-11. `tests/`: tests for the API, the providers, memory extraction, health and CORS.
-12. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
-13. `uv.lock`: the locked dependency versions.
-14. `.python-version`: the Python version, 3.14.
-15. `.env.example`: every backend variable, with empty values.
+9. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
+10. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
+11. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
+12. `migrations/` and `alembic.ini`: database migrations.
+13. `tests/`: tests for the API, the providers, memory extraction, embeddings, the vector store, retrieval, health and CORS.
+14. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
+15. `uv.lock`: the locked dependency versions.
+16. `.python-version`: the Python version, 3.14.
+17. `.env.example`: every backend variable, with empty values.
 
 ## Requirements
 
 1. [uv](https://docs.astral.sh/uv/). It installs Python 3.14 if it is missing.
-2. The PostgreSQL database from `compose.yaml` at the repository root.
+2. The PostgreSQL database from `compose.yaml` at the repository root. It uses the `pgvector/pgvector:pg18` image, which includes the pgvector extension.
 
 ## Run it
 
@@ -69,6 +71,26 @@ curl -s http://127.0.0.1:8000/memories
 
 The last call returns a `preference` memory with the content "The user likes green tea." and the id of the message it came from. Add `?conversation_id=<conversation id>` to see only one conversation's memories.
 
+## How retrieval works
+
+1. When extraction stores a memory, the embedding provider turns its content into a vector of 1536 numbers and the vector store keeps it, with the memory's user and status. If embedding fails, the memory is kept without a vector.
+2. When a new message arrives, it is embedded and the vector store is searched for the local user's active memories, most similar first, at most `ERECALL_RETRIEVAL_LIMIT`, each with a cosine similarity of at least `ERECALL_RETRIEVAL_MIN_SIMILARITY`. The memories are then loaded from PostgreSQL in that order.
+3. If any were found, one system message goes first in the history sent to the chat provider: a short instruction followed by the memories as a numbered list. It is not stored.
+4. If embedding or search fails, only the error type is logged and the reply goes ahead with no memories.
+
+With the fake provider, send "Remember that I like green tea" in one conversation and "What drink do I like?" in a new one. The second response has the tea memory in `memories_used`.
+
+Archived memories and memories without a vector are never used. Deleting a memory, or the message, conversation or user it came from, removes its vector in the same transaction.
+
+## Reindex memories
+
+```bash
+uv run python -m app.embeddings.reindex --missing-only
+uv run python -m app.embeddings.reindex
+```
+
+The first fills in vectors only for active memories that have none. The second embeds every active memory again, which is needed after changing the embedding model. `--batch-size` sets how many memories go in one request (default 100). It uses the embedding provider and vector store chosen by the settings and prints counts only. Running it after switching `ERECALL_VECTOR_STORE` is how memories move to a new store.
+
 ## Check it
 
 ```bash
@@ -79,7 +101,7 @@ uv run mypy app
 uv run pytest
 ```
 
-The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They run the migrations on the test database first and clear its conversation, message and memory tables around each test. They never call a real provider. CI runs the same commands on every pull request, with its own PostgreSQL service.
+The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They run the migrations on the test database first and clear its conversation, message, memory and memory vector tables around each test. They never call a real provider. CI runs the same commands on every pull request, with its own PostgreSQL service.
 
 ## Configuration
 
@@ -95,6 +117,10 @@ The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They ru
 | `ERECALL_LLM_MODEL` | none | Model name. Required for `compatible`. |
 | `ERECALL_LLM_TIMEOUT_SECONDS` | `60` | How long to wait for a reply. |
 | `ERECALL_MEMORY_EXTRACTION_ENABLED` | `true` | Set to `false` to stop extracting memories from new messages. |
+| `ERECALL_VECTOR_STORE` | `pgvector` | Where memory vectors are kept. Only `pgvector` is supported; any other value stops the backend at startup. |
+| `ERECALL_EMBEDDING_MODEL` | none | Embedding model. Required for `compatible`. |
+| `ERECALL_RETRIEVAL_LIMIT` | `5` | Most memories added to one reply, from 1 to 50. |
+| `ERECALL_RETRIEVAL_MIN_SIMILARITY` | `0.15` | Lowest cosine similarity, from -1 to 1, for a memory to be used. |
 
 Environment variables take priority over `backend/.env`. Empty values count as not set.
 

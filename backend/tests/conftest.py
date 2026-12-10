@@ -15,6 +15,7 @@ from app.main import create_app
 from app.providers import ChatProvider, FakeChatProvider
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+CLEAR_TABLES = "TRUNCATE memory_embeddings, memories, messages, conversations"
 
 
 def _test_database_url() -> str:
@@ -53,7 +54,7 @@ def build_app(settings: Settings, provider: ChatProvider | None = None) -> FastA
 
 async def _clear_tables(application: FastAPI) -> None:
     async with application.state.engine.begin() as connection:
-        await connection.execute(text("TRUNCATE memories, messages, conversations"))
+        await connection.execute(text(CLEAR_TABLES))
 
 
 @pytest.fixture

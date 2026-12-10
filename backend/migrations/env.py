@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
 from app.db.models import Base
+from app.vectors import pgvector as _pgvector_models  # noqa: F401  registers memory_embeddings
 
 config = context.config
 

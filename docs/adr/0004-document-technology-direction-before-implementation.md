@@ -4,6 +4,8 @@
 
 Accepted
 
+The vector storage direction is refined by [ADR 0008](0008-start-with-pgvector-behind-a-vector-store-interface.md).
+
 ## Context
 
 eRecall has a planned stack: Next.js, TypeScript, Tailwind CSS, Python, FastAPI, Pydantic, PostgreSQL, Qdrant, Redis, Docker, GitHub Actions, OpenTelemetry, Prometheus and Grafana.

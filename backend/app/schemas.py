@@ -62,11 +62,22 @@ class ConversationDetail(ConversationSummary):
     messages: list[MessageRead]
 
 
+class MemoryUsed(BaseModel):
+    """A memory that was sent to the chat provider with a message."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    type: Literal["fact", "preference", "event", "goal"]
+    content: str
+
+
 class MessageExchange(BaseModel):
-    """The stored user message and the assistant reply."""
+    """The stored user message, the assistant reply, and the memories used for it."""
 
     user_message: MessageRead
     assistant_message: MessageRead
+    memories_used: list[MemoryUsed] = []
 
 
 class MemoryRead(BaseModel):

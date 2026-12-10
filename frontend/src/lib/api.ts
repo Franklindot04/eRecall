@@ -21,9 +21,18 @@ export type ConversationDetail = ConversationSummary & {
   messages: Message[];
 };
 
+export type MemoryType = "fact" | "preference" | "event" | "goal";
+
+export type MemoryUsed = {
+  id: string;
+  type: MemoryType;
+  content: string;
+};
+
 export type MessageExchange = {
   user_message: Message;
   assistant_message: Message;
+  memories_used: MemoryUsed[];
 };
 
 export class ApiError extends Error {

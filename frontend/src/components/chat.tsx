@@ -6,6 +6,7 @@ import {
   ApiError,
   type ConversationDetail,
   type ConversationSummary,
+  type MemoryUsed,
   createConversation,
   getConversation,
   listConversations,
@@ -25,6 +26,20 @@ function titleOf(conversation: ConversationSummary): string {
   return conversation.title ?? "New conversation";
 }
 
+function MemoriesUsed({ memories }: { memories: MemoryUsed[] }) {
+  const label = `Used ${memories.length} ${memories.length === 1 ? "memory" : "memories"}`;
+  return (
+    <details className="text-xs text-zinc-500">
+      <summary className="cursor-pointer select-none">{label}</summary>
+      <ol className="mt-1 list-decimal pl-5">
+        {memories.map((memory) => (
+          <li key={memory.id}>{memory.content}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 export function Chat() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [selected, setSelected] = useState<ConversationDetail | null>(null);
@@ -32,6 +47,8 @@ export function Chat() {
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Memories sent with each reply, by assistant message id. Not stored by the backend.
+  const [memoriesUsed, setMemoriesUsed] = useState<Record<string, MemoryUsed[]>>({});
   const messagesEnd = useRef<HTMLDivElement>(null);
   const creating = useRef<Promise<ConversationDetail | null> | null>(null);
 
@@ -116,7 +133,13 @@ export function Chat() {
     }
 
     try {
-      await sendMessage(conversation.id, content);
+      const exchange = await sendMessage(conversation.id, content);
+      if (exchange.memories_used.length > 0) {
+        setMemoriesUsed((used) => ({
+          ...used,
+          [exchange.assistant_message.id]: exchange.memories_used,
+        }));
+      }
     } catch (caught) {
       setError(errorText(caught));
     }
@@ -191,18 +214,28 @@ export function Chat() {
             </p>
           ) : (
             <ol className="mx-auto flex max-w-3xl flex-col gap-3">
-              {selected?.messages.map((message) => (
-                <li
-                  key={message.id}
-                  className={`max-w-[85%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm ${
-                    message.role === "user"
-                      ? "self-end bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "self-start bg-zinc-100 dark:bg-zinc-900"
-                  }`}
-                >
-                  {message.content}
-                </li>
-              ))}
+              {selected?.messages.map((message) => {
+                const used = memoriesUsed[message.id];
+                return (
+                  <li
+                    key={message.id}
+                    className={`flex max-w-[85%] flex-col gap-1 ${
+                      message.role === "user" ? "self-end" : "self-start"
+                    }`}
+                  >
+                    <div
+                      className={`whitespace-pre-wrap rounded-lg px-3 py-2 text-sm ${
+                        message.role === "user"
+                          ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                          : "bg-zinc-100 dark:bg-zinc-900"
+                      }`}
+                    >
+                      {message.content}
+                    </div>
+                    {message.role === "assistant" && used && <MemoriesUsed memories={used} />}
+                  </li>
+                );
+              })}
               {pendingText !== null && (
                 <li className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg bg-zinc-900 px-3 py-2 text-sm text-white opacity-60 dark:bg-zinc-100 dark:text-zinc-900">
                   {pendingText}

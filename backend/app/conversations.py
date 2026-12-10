@@ -8,14 +8,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Conversation, Message, MessageRole
-from app.dependencies import LocalUserDep, MemoryExtractorDep, ProviderDep, SessionDep
-from app.memory import extract_memories_for_message
+from app.dependencies import (
+    EmbedderDep,
+    LocalUserDep,
+    MemoryExtractorDep,
+    ProviderDep,
+    SessionDep,
+    SettingsDep,
+    VectorStoreDep,
+)
+from app.memory import extract_memories_for_message, memory_system_message, retrieve_memories
 from app.providers import ChatMessage, ProviderError
 from app.schemas import (
     MAX_TITLE_LENGTH,
     ConversationCreate,
     ConversationDetail,
     ConversationSummary,
+    MemoryUsed,
     MessageCreate,
     MessageExchange,
     MessageRead,
@@ -82,13 +91,18 @@ async def send_message(
     user_id: LocalUserDep,
     provider: ProviderDep,
     extractor: MemoryExtractorDep,
+    embedder: EmbedderDep,
+    vector_store: VectorStoreDep,
+    settings: SettingsDep,
 ) -> MessageExchange:
     """Store the user message, ask the provider for a reply, and store the reply.
 
     The user message is saved before the provider is called, so it is kept even
-    when the provider fails. Once the reply is stored, memory extraction for the
-    user message is scheduled to run after the response is sent, with its own
-    database session. The response never waits for it.
+    when the provider fails. Memories related to the message are retrieved and
+    sent first, as one system message that is never stored. Once the reply is
+    stored, memory extraction for the user message is scheduled to run after the
+    response is sent, with its own database session. The response never waits
+    for it.
     """
     conversation = await _load_conversation(session, conversation_id, user_id)
 
@@ -101,7 +115,17 @@ async def send_message(
     conversation.messages.append(user_message)
     await session.commit()
 
-    history = [
+    memories = await retrieve_memories(
+        session,
+        embedder,
+        vector_store,
+        user_id,
+        body.content,
+        limit=settings.retrieval_limit,
+        min_similarity=settings.retrieval_min_similarity,
+    )
+    history = [memory_system_message(memories)] if memories else []
+    history += [
         ChatMessage(role="user" if m.role == MessageRole.USER else "assistant", content=m.content)
         for m in conversation.messages
     ]
@@ -126,9 +150,12 @@ async def send_message(
             request.app.state.session_factory,
             extractor,
             user_message.id,
+            embedder,
+            vector_store,
         )
 
     return MessageExchange(
         user_message=MessageRead.model_validate(user_message),
         assistant_message=MessageRead.model_validate(assistant_message),
+        memories_used=[MemoryUsed.model_validate(memory) for memory in memories],
     )

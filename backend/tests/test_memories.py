@@ -17,7 +17,7 @@ from app.memory import (
     build_memory_extractor,
 )
 from app.providers import ChatMessage, FakeChatProvider
-from tests.conftest import build_app
+from tests.conftest import CLEAR_TABLES, build_app
 from tests.test_conversations import FailingProvider
 
 
@@ -222,7 +222,7 @@ async def test_extraction_can_be_turned_off(test_settings: Settings) -> None:
             assert (await client.get("/memories")).json() == []
     finally:
         async with application.state.engine.begin() as connection:
-            await connection.execute(text("TRUNCATE memories, messages, conversations"))
+            await connection.execute(text(CLEAR_TABLES))
         await application.state.engine.dispose()
 
 
