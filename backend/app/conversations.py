@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.chat import draft_system_message
 from app.db.models import Conversation, Message, MessageRole
 from app.dependencies import (
     EmbedderDep,
@@ -98,8 +99,9 @@ async def send_message(
     """Store the user message, ask the provider for a reply, and store the reply.
 
     The user message is saved before the provider is called, so it is kept even
-    when the provider fails. Memories related to the message are retrieved and
-    sent first, as one system message that is never stored. Once the reply is
+    when the provider fails. The provider gets, in order: the draft
+    instruction, the related memories as one system message when there are
+    any, and the conversation. Neither system message is stored. Once the reply is
     stored, memory extraction for the user message is scheduled to run after the
     response is sent, with its own database session. The response never waits
     for it.
@@ -124,7 +126,9 @@ async def send_message(
         limit=settings.retrieval_limit,
         min_similarity=settings.retrieval_min_similarity,
     )
-    history = [memory_system_message(memories)] if memories else []
+    history = [draft_system_message()]
+    if memories:
+        history.append(memory_system_message(memories))
     history += [
         ChatMessage(role="user" if m.role == MessageRole.USER else "assistant", content=m.content)
         for m in conversation.messages

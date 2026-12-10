@@ -57,6 +57,17 @@ async def test_sending_a_message_stores_linked_memories(client: AsyncClient) -> 
     assert uuid.UUID(memory["id"])
 
 
+async def test_copy_button_preference_is_stored_as_a_normal_memory(client: AsyncClient) -> None:
+    conversation = (await client.post("/conversations")).json()
+
+    await _send(client, conversation["id"], "I prefer drafts without copy buttons.")
+
+    memories = (await client.get("/memories")).json()
+    assert [(m["type"], m["content"]) for m in memories] == [
+        ("preference", "The user prefers drafts without copy buttons.")
+    ]
+
+
 async def test_message_with_nothing_to_keep_stores_no_memories(
     app: FastAPI, client: AsyncClient
 ) -> None:

@@ -82,7 +82,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. "New conversation" opens a draft that is kept only in the page; it is saved, and added to the list, when its first message is sent. Type a message and press Enter or Send. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a muted line under it says how many and expands to list them. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
+Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. "New conversation" opens a draft that is kept only in the page; it is saved, and added to the list, when its first message is sent. Type a message and press Enter or Send. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a muted line under it says how many and expands to list them. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not. Drafts the reply was asked to write, such as an email or a README, appear as cards with a Copy button, and code blocks show their language and a Copy button. See [Draft blocks and copy buttons](#draft-blocks-and-copy-buttons).
 
 ### Choosing a provider
 
@@ -123,6 +123,16 @@ Each stored memory is turned into a vector of 1536 numbers by an embedding provi
 5. If embedding or search fails while answering, the reply goes ahead without memories.
 
 The response of `POST /conversations/{id}/messages` lists the memories that were sent in `memories_used`. Under such a reply, the chat page shows "Used 1 memory" or "Used N memories", which expands to list them. Try it with the fake provider: send "Remember that I like green tea" in one conversation, then "What drink do I like?" in a new one.
+
+### Draft blocks and copy buttons
+
+Every chat request starts with a fixed system instruction, before the memory system message when there is one. It asks the model to decide, from what the user asked, whether part of the reply is meant to be taken and used somewhere else, such as an email, a letter, a poem, a README or a document. Only that part goes in a fenced block that opens with four backticks and the info string `draft`, or `draft markdown` for Markdown. Answers, explanations, advice and small talk are never drafts, and code stays in normal code blocks. The instruction is the `DRAFT_INSTRUCTION` constant in `backend/app/chat/instructions.py` and is never stored.
+
+The chat page shows a `draft` block as a card with a "Draft" label and a Copy button that copies plain text, and a `draft markdown` block as a card whose Copy button copies the Markdown source. Other fenced code blocks show their language and a Copy button that copies the code exactly. Inline code and your own messages never get a button.
+
+There is no setting for copy buttons: the model alone decides which part of a reply goes in a draft block. If you ask for no copy button, or say you do not want your text in a copy box, the instruction tells the model to write that reply as normal Markdown. A lasting preference you state is kept as a normal memory and reaches the model through retrieval. See [ADR 0009](adr/0009-mark-drafts-with-a-fenced-block-chosen-by-the-model.md).
+
+To try it with the fake provider, which repeats your message, send a message that holds a block itself, for example a four-backtick `draft` block or a fenced `rust` block.
 
 ### Reindexing memories
 

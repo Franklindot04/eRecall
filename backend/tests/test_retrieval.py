@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
+from app.chat import draft_system_message
 from app.config import Settings
 from app.db.models import Memory
 from app.embeddings import EmbeddingError, FakeEmbeddingProvider
@@ -188,6 +189,7 @@ async def test_earlier_memory_is_sent_as_a_system_message(
     assert exchange["memories_used"] == [{"id": memory["id"], "type": "preference", "content": TEA}]
     sent = provider.requests[-1]
     assert sent == [
+        draft_system_message(),
         ChatMessage(role="system", content=f"{MEMORY_INSTRUCTION}\n\n1. {TEA}"),
         ChatMessage(role="user", content="What drink do I like?"),
     ]
@@ -211,7 +213,7 @@ async def test_archived_memories_are_not_retrieved(
         exchange = await _send(client, await _new_conversation(client), "What drink do I like?")
 
     assert exchange["memories_used"] == []
-    assert all(m.role != "system" for m in provider.requests[-1])
+    assert [m for m in provider.requests[-1] if m.role == "system"] == [draft_system_message()]
 
 
 async def test_memories_without_a_vector_are_not_retrieved(app: FastAPI) -> None:
@@ -295,7 +297,9 @@ async def test_retrieval_failure_only_empties_memories_used(
                 want["content"],
                 want["model_name"],
             )
-        assert provider.requests == [[ChatMessage(role="user", content="What drink do I like?")]]
+        assert provider.requests == [
+            [draft_system_message(), ChatMessage(role="user", content="What drink do I like?")]
+        ]
         error_type = "EmbeddingError" if broken == "embedder" else "RuntimeError"
         assert [r.getMessage() for r in caplog.records if r.name == "app.memory.retrieval"] == [
             f"Memory retrieval failed ({error_type})"
