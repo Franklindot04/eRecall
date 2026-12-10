@@ -1,30 +1,57 @@
 # Backend
 
-This folder holds the eRecall API, built with Python, FastAPI and Pydantic.
+This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It stores conversations and messages in PostgreSQL and gets replies from a chat provider.
 
-Right now it has one endpoint, `GET /health`, which returns `{"status": "ok"}`.
+## Endpoints
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /health` | Returns `{"status": "ok"}`. |
+| `POST /conversations` | Creates a conversation for the local user. Body: `{"title": "..."}`, optional. |
+| `GET /conversations` | Lists conversations, newest first. |
+| `GET /conversations/{id}` | Returns one conversation with its messages, oldest first. 404 if it does not exist. |
+| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. Returns 502 with a plain message if the provider fails; the user message is kept. |
+
+A conversation without a title takes the start of its first message as its title.
 
 ## What is here
 
-1. `app/main.py`: creates the FastAPI app, adds CORS and defines `/health`.
-2. `app/config.py`: reads settings from environment variables with pydantic-settings.
-3. `tests/`: tests for the health endpoint and CORS.
-4. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
-5. `uv.lock`: the locked dependency versions.
-6. `.python-version`: the Python version, 3.14.
+1. `app/main.py`: builds the FastAPI app, the database engine, the chat provider and CORS.
+2. `app/config.py`: reads settings from environment variables and `backend/.env` with pydantic-settings.
+3. `app/conversations.py`: the conversation routes.
+4. `app/schemas.py`: request and response models.
+5. `app/db/`: SQLAlchemy models for users, conversations and messages, and the session factory.
+6. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
+7. `migrations/` and `alembic.ini`: database migrations.
+8. `tests/`: tests for the API, the providers, health and CORS.
+9. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
+10. `uv.lock`: the locked dependency versions.
+11. `.python-version`: the Python version, 3.14.
+12. `.env.example`: every backend variable, with empty values.
 
 ## Requirements
 
 1. [uv](https://docs.astral.sh/uv/). It installs Python 3.14 if it is missing.
+2. The PostgreSQL database from `compose.yaml` at the repository root.
 
 ## Run it
 
+From the repository root, start the database and create the settings file:
+
+```bash
+docker compose up -d db
+cp backend/.env.example backend/.env
+```
+
+Fill in `ERECALL_DATABASE_URL` and `ERECALL_TEST_DATABASE_URL` in `backend/.env`. Then, from `backend/`:
+
 ```bash
 uv sync
+uv run alembic upgrade head
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-The API listens on http://127.0.0.1:8000. Try http://127.0.0.1:8000/health.
+The API listens on http://127.0.0.1:8000. Try http://127.0.0.1:8000/health, or http://127.0.0.1:8000/docs for the generated API page.
 
 ## Check it
 
@@ -36,12 +63,22 @@ uv run mypy app
 uv run pytest
 ```
 
-CI runs the same commands on every pull request.
+The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They run the migrations on the test database first and clear its conversation and message tables around each test. They never call a real provider. CI runs the same commands on every pull request, with its own PostgreSQL service.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ERECALL_CORS_ORIGINS` | `http://127.0.0.1:3000` | Comma-separated list of origins allowed to call the API from a browser. |
+| `ERECALL_DATABASE_URL` | none, required | Database for the app and the migrations. |
+| `ERECALL_TEST_DATABASE_URL` | none, required for tests | Database for the tests. |
+| `ERECALL_LOCAL_USER_NAME` | `Local user` | Display name used to find the local user. |
+| `ERECALL_LLM_PROVIDER` | `fake` | `fake` or `compatible`. |
+| `ERECALL_LLM_BASE_URL` | none | Base URL of a chat completions service. Required for `compatible`. |
+| `ERECALL_LLM_API_KEY` | none | Bearer key for that service. Required for `compatible`. |
+| `ERECALL_LLM_MODEL` | none | Model name. Required for `compatible`. |
+| `ERECALL_LLM_TIMEOUT_SECONDS` | `60` | How long to wait for a reply. |
 
-See [Development workflow](../docs/development.md) for setting up both apps together.
+Environment variables take priority over `backend/.env`. Empty values count as not set.
+
+See [Development workflow](../docs/development.md) for setting up the database and both apps together.

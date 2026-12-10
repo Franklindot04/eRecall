@@ -20,6 +20,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: erecall
+          POSTGRES_DB: erecall_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U erecall -d erecall_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ERECALL_DATABASE_URL: postgresql+asyncpg://erecall@127.0.0.1:5432/erecall_test
+      ERECALL_TEST_DATABASE_URL: postgresql+asyncpg://erecall@127.0.0.1:5432/erecall_test
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

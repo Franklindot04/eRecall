@@ -1,18 +1,54 @@
-"""Settings read from environment variables."""
+"""Settings read from environment variables and the backend .env file."""
 
 from functools import lru_cache
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+ENV_FILE = BACKEND_DIR / ".env"
+
+
+class ConfigurationError(RuntimeError):
+    """Raised when the backend cannot start because a setting is missing or wrong."""
+
+
+def _use_async_driver(url: str) -> str:
+    """Point a plain PostgreSQL URL at the asyncpg driver."""
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+asyncpg://" + url.removeprefix(prefix)
+    return url
 
 
 class Settings(BaseSettings):
-    """Backend settings. Each field maps to an ERECALL_ environment variable."""
+    """Backend settings. Each field maps to an ERECALL_ environment variable.
 
-    model_config = SettingsConfigDict(env_prefix="ERECALL_")
+    Values come from the environment first, then from backend/.env. Empty values
+    count as not set, so the default is used.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="ERECALL_",
+        env_file=ENV_FILE,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
     cors_origins: Annotated[list[str], NoDecode] = ["http://127.0.0.1:3000"]
+
+    database_url: str | None = None
+    test_database_url: str | None = None
+    local_user_name: str = "Local user"
+
+    llm_provider: Literal["fake", "compatible"] = "fake"
+    llm_base_url: str | None = None
+    llm_api_key: SecretStr | None = None
+    llm_model: str | None = None
+    llm_timeout_seconds: float = 60.0
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -21,6 +57,34 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("database_url", "test_database_url")
+    @classmethod
+    def async_driver(cls, value: str | None) -> str | None:
+        """Use the asyncpg driver for PostgreSQL URLs."""
+        return _use_async_driver(value) if value else value
+
+    def missing_provider_settings(self) -> list[str]:
+        """Names of the settings the chosen provider needs but that are not set."""
+        if self.llm_provider != "compatible":
+            return []
+        return [
+            name
+            for name, value in (
+                ("ERECALL_LLM_BASE_URL", self.llm_base_url),
+                ("ERECALL_LLM_API_KEY", self.llm_api_key),
+                ("ERECALL_LLM_MODEL", self.llm_model),
+            )
+            if value is None
+        ]
+
+    def require_database_url(self) -> str:
+        """Return the database URL, or stop with a clear message if it is missing."""
+        if self.database_url is None:
+            raise ConfigurationError(
+                "ERECALL_DATABASE_URL is not set. Add it to backend/.env or the environment."
+            )
+        return self.database_url
 
 
 @lru_cache

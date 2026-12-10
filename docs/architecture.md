@@ -1,6 +1,6 @@
 # Architecture
 
-This is the planned shape of eRecall. It sets out each layer's job and where the boundaries sit. None of these layers exist in code yet.
+This is the planned shape of eRecall. It sets out each layer's job and where the boundaries sit. Stage 3 adds the first working path through it: the chat page, the conversation API, stored conversations and messages, and a chat provider. The memory system does not exist in code yet.
 
 ## System shape
 
@@ -26,13 +26,13 @@ The reasons for this layout are in [ADR 0003](adr/0003-adopt-layered-memory-firs
 
 The client is where the user chats, reviews stored memories, and corrects or deletes them. It does not extract or retrieve memories itself.
 
-Planned stack: Next.js, TypeScript and Tailwind CSS.
+Stack: Next.js, TypeScript and Tailwind CSS. The home page is the chat. All API calls go through `frontend/src/lib/api.ts`.
 
 ### 2. API / Application Layer
 
 The API is the entry point for the client. It validates requests, checks authentication and authorization, shapes responses and calls into core services.
 
-Planned stack: Python, FastAPI and Pydantic.
+Stack: Python, FastAPI and Pydantic. The conversation routes are in `backend/app/conversations.py` and the request and response models in `backend/app/schemas.py`.
 
 ### 3. Core Services
 
@@ -40,7 +40,7 @@ Core services run the main workflows. They talk to providers and storage through
 
 Planned services:
 
-1. Conversation handling.
+1. Conversation handling. In Stage 3 this is a single flow in the conversation routes: store the user message, send the history to the chat provider, store the reply.
 2. Memory extraction.
 3. Memory retrieval.
 4. Memory upkeep.
@@ -63,17 +63,19 @@ Memory lives in the project's own data, not only inside prompts or a provider's 
 
 ### 5. Persistence / Retrieval Infrastructure
 
-Planned stack:
+Stack:
 
-1. PostgreSQL for structured data.
-2. Qdrant for vector search.
-3. Redis for caching or background jobs, once a workflow needs it.
+1. PostgreSQL for structured data. In use since Stage 3, through SQLAlchemy with asyncpg, with the schema managed by Alembic. Locally it runs from `compose.yaml`.
+2. Qdrant for vector search. Planned.
+3. Redis for caching or background jobs, once a workflow needs it. Planned.
 
 These choices should stay portable and cheap to run.
 
 ### 6. External Providers
 
 Providers include language models, embedding services, evaluators and telemetry backends. Core services depend on project-owned interfaces, so a provider can be swapped without rewriting memory logic. See [ADR 0005](adr/0005-require-provider-abstractions-for-model-and-embedding-services.md).
+
+The first one is `ChatProvider` in `backend/app/providers/`, with a fake provider for local work and tests and an adapter for services that speak the chat completions format. See [ADR 0006](adr/0006-use-a-chat-completions-compatible-provider-interface.md).
 
 ## Cross-cutting concerns
 
