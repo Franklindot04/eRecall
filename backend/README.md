@@ -1,6 +1,6 @@
 # Backend
 
-This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It stores conversations and messages in PostgreSQL and gets replies from a chat provider.
+This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It stores conversations, messages and memories in PostgreSQL, gets replies from a chat provider, and extracts memories from user messages.
 
 ## Endpoints
 
@@ -10,7 +10,8 @@ This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It s
 | `POST /conversations` | Creates a conversation for the local user. Body: `{"title": "..."}`, optional. |
 | `GET /conversations` | Lists conversations, newest first. |
 | `GET /conversations/{id}` | Returns one conversation with its messages, oldest first. 404 if it does not exist. |
-| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. Returns 502 with a plain message if the provider fails; the user message is kept. |
+| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. Returns 502 with a plain message if the provider fails; the user message is kept. After a successful reply, memory extraction for the user message runs in the background. |
+| `GET /memories` | Lists the local user's active memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `created_at`, `source_message_id` and `conversation_id`. Optional query parameter `conversation_id` limits the list to one conversation. |
 
 A conversation without a title takes the start of its first message as its title.
 
@@ -18,16 +19,19 @@ A conversation without a title takes the start of its first message as its title
 
 1. `app/main.py`: builds the FastAPI app, the database engine, the chat provider and CORS.
 2. `app/config.py`: reads settings from environment variables and `backend/.env` with pydantic-settings.
-3. `app/conversations.py`: the conversation routes.
-4. `app/schemas.py`: request and response models.
-5. `app/db/`: SQLAlchemy models for users, conversations and messages, and the session factory.
-6. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
-7. `migrations/` and `alembic.ini`: database migrations.
-8. `tests/`: tests for the API, the providers, health and CORS.
-9. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
-10. `uv.lock`: the locked dependency versions.
-11. `.python-version`: the Python version, 3.14.
-12. `.env.example`: every backend variable, with empty values.
+3. `app/dependencies.py`: request dependencies shared by the routes.
+4. `app/conversations.py`: the conversation routes.
+5. `app/memories.py`: the memory routes.
+6. `app/schemas.py`: request and response models.
+7. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, and the session factory.
+8. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
+9. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor` and the service that stores extracted memories.
+10. `migrations/` and `alembic.ini`: database migrations.
+11. `tests/`: tests for the API, the providers, memory extraction, health and CORS.
+12. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
+13. `uv.lock`: the locked dependency versions.
+14. `.python-version`: the Python version, 3.14.
+15. `.env.example`: every backend variable, with empty values.
 
 ## Requirements
 
@@ -53,6 +57,18 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 The API listens on http://127.0.0.1:8000. Try http://127.0.0.1:8000/health, or http://127.0.0.1:8000/docs for the generated API page.
 
+## See extracted memories
+
+With the fake provider, sentences such as "Remember that I like green tea", "My name is Ada" or "I want to learn to swim" produce memories. Send one and list the memories:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/conversations
+curl -s -X POST http://127.0.0.1:8000/conversations/<conversation id>/messages -H "Content-Type: application/json" -d '{"content": "Remember that I like green tea"}'
+curl -s http://127.0.0.1:8000/memories
+```
+
+The last call returns a `preference` memory with the content "The user likes green tea." and the id of the message it came from. Add `?conversation_id=<conversation id>` to see only one conversation's memories.
+
 ## Check it
 
 ```bash
@@ -63,7 +79,7 @@ uv run mypy app
 uv run pytest
 ```
 
-The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They run the migrations on the test database first and clear its conversation and message tables around each test. They never call a real provider. CI runs the same commands on every pull request, with its own PostgreSQL service.
+The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They run the migrations on the test database first and clear its conversation, message and memory tables around each test. They never call a real provider. CI runs the same commands on every pull request, with its own PostgreSQL service.
 
 ## Configuration
 
@@ -78,6 +94,7 @@ The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They ru
 | `ERECALL_LLM_API_KEY` | none | Bearer key for that service. Required for `compatible`. |
 | `ERECALL_LLM_MODEL` | none | Model name. Required for `compatible`. |
 | `ERECALL_LLM_TIMEOUT_SECONDS` | `60` | How long to wait for a reply. |
+| `ERECALL_MEMORY_EXTRACTION_ENABLED` | `true` | Set to `false` to stop extracting memories from new messages. |
 
 Environment variables take priority over `backend/.env`. Empty values count as not set.
 

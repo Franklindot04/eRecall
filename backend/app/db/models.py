@@ -1,10 +1,19 @@
-"""SQLAlchemy models for users, conversations and messages."""
+"""SQLAlchemy models for users, conversations, messages and memories."""
 
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -17,6 +26,25 @@ class MessageRole(StrEnum):
 
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class MemoryType(StrEnum):
+    """What kind of thing a memory records."""
+
+    FACT = "fact"
+    PREFERENCE = "preference"
+    EVENT = "event"
+    GOAL = "goal"
+
+
+class MemoryStatus(StrEnum):
+    """Whether a memory is in use."""
+
+    ACTIVE = "active"
+    ARCHIVED = "archived"
+
+
+MAX_MEMORY_LENGTH = 500
 
 
 class Base(DeclarativeBase):
@@ -86,3 +114,45 @@ class Message(Base):
     )
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+    memories: Mapped[list[Memory]] = relationship(
+        back_populates="source_message", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Memory(Base):
+    """Something about the user worth keeping, linked to the message it came from."""
+
+    __tablename__ = "memories"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('fact', 'preference', 'event', 'goal')", name="memories_type_check"
+        ),
+        CheckConstraint("status IN ('active', 'archived')", name="memories_status_check"),
+        CheckConstraint("confidence >= 0 AND confidence <= 1", name="memories_confidence_check"),
+        CheckConstraint(
+            f"char_length(content) BETWEEN 1 AND {MAX_MEMORY_LENGTH}",
+            name="memories_content_length_check",
+        ),
+        Index("ix_memories_user_id_status", "user_id", "status"),
+        Index("ix_memories_source_message_id", "source_message_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    source_message_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE")
+    )
+    type: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    confidence: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(
+        String(16), default=MemoryStatus.ACTIVE.value, server_default=MemoryStatus.ACTIVE.value
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=func.now(), onupdate=_now
+    )
+
+    source_message: Mapped[Message] = relationship(back_populates="memories")

@@ -53,7 +53,7 @@ def build_app(settings: Settings, provider: ChatProvider | None = None) -> FastA
 
 async def _clear_tables(application: FastAPI) -> None:
     async with application.state.engine.begin() as connection:
-        await connection.execute(text("TRUNCATE messages, conversations"))
+        await connection.execute(text("TRUNCATE memories, messages, conversations"))
 
 
 @pytest.fixture

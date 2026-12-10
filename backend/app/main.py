@@ -9,13 +9,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import Settings, get_settings
 from app.conversations import router as conversations_router
 from app.db.session import create_engine, create_session_factory
+from app.memories import router as memories_router
+from app.memory import MemoryExtractor, build_memory_extractor
 from app.providers import ChatProvider, build_provider
 
 
-def create_app(settings: Settings | None = None, provider: ChatProvider | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    provider: ChatProvider | None = None,
+    memory_extractor: MemoryExtractor | None = None,
+) -> FastAPI:
     """Build the FastAPI application.
 
-    Stops with a clear message when a required setting is missing.
+    Stops with a clear message when a required setting is missing. Without a
+    memory_extractor, one is chosen from the settings.
     """
     settings = settings or get_settings()
     engine = create_engine(settings.require_database_url())
@@ -30,6 +37,9 @@ def create_app(settings: Settings | None = None, provider: ChatProvider | None =
     application.state.engine = engine
     application.state.session_factory = create_session_factory(engine)
     application.state.provider = provider or build_provider(settings)
+    application.state.memory_extractor = memory_extractor or build_memory_extractor(
+        settings, application.state.provider
+    )
 
     application.add_middleware(
         CORSMiddleware,
@@ -44,6 +54,7 @@ def create_app(settings: Settings | None = None, provider: ChatProvider | None =
         return {"status": "ok"}
 
     application.include_router(conversations_router)
+    application.include_router(memories_router)
 
     return application
 

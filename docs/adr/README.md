@@ -10,10 +10,11 @@ An Architecture Decision Record (ADR) captures one decision that shapes the proj
 4. [ADR 0004: Document Technology Direction Before Implementation](0004-document-technology-direction-before-implementation.md)
 5. [ADR 0005: Require Provider Abstractions for Language Model and Embedding Services](0005-require-provider-abstractions-for-model-and-embedding-services.md)
 6. [ADR 0006: Use a Chat Completions Compatible Provider Interface](0006-use-a-chat-completions-compatible-provider-interface.md)
+7. [ADR 0007: Store Memories as Records Linked to Source Messages](0007-store-memories-as-records-linked-to-source-messages.md)
 
 ## Writing a new ADR
 
-1. Use the next free four-digit number and a short kebab-case title, for example `0007-choose-queue-backend.md`.
+1. Use the next free four-digit number and a short kebab-case title, for example `0008-choose-queue-backend.md`.
 2. Include four sections: Status, Context, Decision and Consequences.
 3. Keep it to one decision.
 4. Add it to the list above.
