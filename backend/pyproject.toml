@@ -1,0 +1,42 @@
+[project]
+name = "erecall-backend"
+version = "0.1.0"
+description = "API and backend services for eRecall, a memory-first chat assistant."
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi>=0.166.0",
+    "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["app"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

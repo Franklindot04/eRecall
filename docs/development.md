@@ -1,18 +1,84 @@
 # Development Workflow
 
-This page covers how work on eRecall is done. Tooling is added only when there is code for it to check.
+This page covers how to run and check eRecall locally. Tooling is added only when there is code for it to check.
 
 ## Local development
 
-There is nothing to run yet. Setup steps will be added here in Stage 2, when the backend and frontend skeletons arrive. Local services will listen on 127.0.0.1.
+The backend and the frontend run as two separate processes on 127.0.0.1:
 
-## Formatting and linting
+| App | Folder | Address |
+| --- | --- | --- |
+| Backend API | `backend/` | http://127.0.0.1:8000 |
+| Frontend | `frontend/` | http://127.0.0.1:3000 |
 
-Formatters and linters arrive with the code they check:
+### Requirements
 
-1. TypeScript formatting and linting for the frontend.
-2. Python formatting, linting and type checks for the backend.
-3. Markdown checks once there are enough docs to need them.
+1. [uv](https://docs.astral.sh/uv/) for the backend. It installs Python 3.14 when needed.
+2. Node.js 26 and npm for the frontend. `frontend/.nvmrc` holds the version for nvm.
+
+### Backend
+
+```bash
+cd backend
+uv sync
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Open http://127.0.0.1:8000/health. It returns `{"status": "ok"}`.
+
+### Frontend
+
+In a second terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:3000. The page shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
+
+### Environment variables
+
+| Variable | App | Default | Purpose |
+| --- | --- | --- | --- |
+| `ERECALL_CORS_ORIGINS` | Backend | `http://127.0.0.1:3000` | Comma-separated list of browser origins allowed to call the API. |
+| `NEXT_PUBLIC_API_URL` | Frontend | `http://127.0.0.1:8000` | Base URL of the backend API. Read at build time. |
+
+If you change the frontend port or address, add the new origin to `ERECALL_CORS_ORIGINS`.
+
+## Checks
+
+Run these before opening a pull request. CI runs the same commands in two jobs, `backend` and `frontend`, on every pull request and on every push to `main`. See `.github/workflows/ci.yml`.
+
+Backend, from `backend/`:
+
+```bash
+uv sync --locked
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy app
+uv run pytest
+```
+
+1. ruff lints and formats the code, with a line length of 100.
+2. mypy checks `app/` in strict mode.
+3. pytest runs the tests in `backend/tests/`.
+
+Frontend, from `frontend/`:
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+```
+
+1. ESLint lints the code with the Next.js rules.
+2. `tsc --noEmit` checks the types.
+3. `next build` confirms the app builds.
+
+Markdown checks arrive once there are enough docs to need them.
 
 ## Testing
 

@@ -10,9 +10,11 @@ eRecall treats memory as its own part of the system. Memories are stored as reco
 
 ## Status
 
-Stage 1: Repository foundation is in progress. This stage sets up the repository, the contribution rules, the planned architecture and the first decision records.
+Stage 1: Repository foundation is done.
 
-There is no application code yet. There is no backend, frontend, memory engine or deployed service.
+Stage 2: Application skeleton is in progress. This stage adds a FastAPI backend with a health endpoint, a Next.js frontend that shows whether the backend is reachable, and CI that checks both.
+
+There is no memory engine, conversation handling or deployed service yet.
 
 ## Planned architecture
 
@@ -58,19 +60,19 @@ See [Architecture](docs/architecture.md) for each layer's job.
 7. Observability: OpenTelemetry, Prometheus and Grafana.
 8. Providers: language models and embedding services behind provider interfaces.
 
-None of these are installed or configured yet. They are added in the stage that first needs them. See [ADR 0004](docs/adr/0004-document-technology-direction-before-implementation.md).
+The backend, frontend and GitHub Actions pieces are set up. The rest are added in the stage that first needs them. See [ADR 0004](docs/adr/0004-document-technology-direction-before-implementation.md).
 
 ## Repository layout
 
 ```text
 .
-|-- backend/            API and backend services (planned)
-|-- frontend/           Client application (planned)
+|-- backend/            FastAPI backend
+|-- frontend/           Next.js client application
 |-- shared/             Shared contracts and schemas (planned)
 |-- tests/              Cross-project and integration tests (planned)
 |-- infrastructure/     Deployment and operations files (planned)
 |-- docs/               Architecture, development notes, roadmap and ADRs
-|-- .github/            Issue and pull request templates
+|-- .github/            CI workflow, issue and pull request templates
 |-- CONTRIBUTING.md     How to contribute
 |-- SECURITY.md         How to report a vulnerability
 |-- CODE_OF_CONDUCT.md  Community rules
@@ -81,9 +83,9 @@ See [Repository structure](docs/repository-structure.md) for why each folder exi
 
 ## Development
 
-There is nothing to run yet. Tooling for formatting, linting, type checks and tests arrives with the code it checks in Stage 2.
+The backend runs on http://127.0.0.1:8000 and the frontend on http://127.0.0.1:3000. Setup, run and check commands for both, and the environment variables, are in [Development workflow](docs/development.md).
 
-See [Development workflow](docs/development.md) and [Contributing](CONTRIBUTING.md).
+See [Contributing](CONTRIBUTING.md) before opening a pull request.
 
 ## Roadmap
 
