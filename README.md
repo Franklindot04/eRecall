@@ -12,9 +12,11 @@ eRecall treats memory as its own part of the system. Memories are stored as reco
 
 Stage 1: Repository foundation is done.
 
-Stage 2: Application skeleton is in progress. This stage adds a FastAPI backend with a health endpoint, a Next.js frontend that shows whether the backend is reachable, and CI that checks both.
+Stage 2: Application skeleton is done.
 
-There is no memory engine, conversation handling or deployed service yet.
+Stage 3: Conversations is in progress. This stage adds a local PostgreSQL database, stored conversations and messages, a chat provider interface with a fake provider and a chat completions compatible provider, and a chat page in the frontend.
+
+There is no memory engine or deployed service yet.
 
 ## Planned architecture
 
@@ -60,7 +62,7 @@ See [Architecture](docs/architecture.md) for each layer's job.
 7. Observability: OpenTelemetry, Prometheus and Grafana.
 8. Providers: language models and embedding services behind provider interfaces.
 
-The backend, frontend and GitHub Actions pieces are set up. The rest are added in the stage that first needs them. See [ADR 0004](docs/adr/0004-document-technology-direction-before-implementation.md).
+The backend, frontend, PostgreSQL, Docker (for the local database) and GitHub Actions pieces are set up. The rest are added in the stage that first needs them. See [ADR 0004](docs/adr/0004-document-technology-direction-before-implementation.md).
 
 ## Repository layout
 
@@ -70,9 +72,10 @@ The backend, frontend and GitHub Actions pieces are set up. The rest are added i
 |-- frontend/           Next.js client application
 |-- shared/             Shared contracts and schemas (planned)
 |-- tests/              Cross-project and integration tests (planned)
-|-- infrastructure/     Deployment and operations files (planned)
+|-- infrastructure/     Database setup files; deployment files later
 |-- docs/               Architecture, development notes, roadmap and ADRs
 |-- .github/            CI workflow, issue and pull request templates
+|-- compose.yaml        Local PostgreSQL database
 |-- CONTRIBUTING.md     How to contribute
 |-- SECURITY.md         How to report a vulnerability
 |-- CODE_OF_CONDUCT.md  Community rules
@@ -83,7 +86,7 @@ See [Repository structure](docs/repository-structure.md) for why each folder exi
 
 ## Development
 
-The backend runs on http://127.0.0.1:8000 and the frontend on http://127.0.0.1:3000. Setup, run and check commands for both, and the environment variables, are in [Development workflow](docs/development.md).
+The database runs in Docker on 127.0.0.1:5432, the backend on http://127.0.0.1:8000 and the frontend on http://127.0.0.1:3000. Setup, run and check commands, and the environment variables, are in [Development workflow](docs/development.md).
 
 See [Contributing](CONTRIBUTING.md) before opening a pull request.
 

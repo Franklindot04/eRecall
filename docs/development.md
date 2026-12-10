@@ -4,29 +4,69 @@ This page covers how to run and check eRecall locally. Tooling is added only whe
 
 ## Local development
 
-The backend and the frontend run as two separate processes on 127.0.0.1:
+eRecall runs as three local pieces, all on 127.0.0.1:
 
-| App | Folder | Address |
+| Piece | Folder | Address |
 | --- | --- | --- |
+| PostgreSQL database | `compose.yaml` | 127.0.0.1:5432 |
 | Backend API | `backend/` | http://127.0.0.1:8000 |
 | Frontend | `frontend/` | http://127.0.0.1:3000 |
 
 ### Requirements
 
-1. [uv](https://docs.astral.sh/uv/) for the backend. It installs Python 3.14 when needed.
-2. Node.js 26 and npm for the frontend. `frontend/.nvmrc` holds the version for nvm.
+1. Docker with Docker Compose, for the database.
+2. [uv](https://docs.astral.sh/uv/) for the backend. It installs Python 3.14 when needed.
+3. Node.js 26 and npm for the frontend. `frontend/.nvmrc` holds the version for nvm.
 
-### Backend
+### 1. Create the .env files
+
+Two files hold local settings and secrets. Both are ignored by git.
+
+```bash
+cp .env.example .env
+cp backend/.env.example backend/.env
+```
+
+1. In `.env`, set `ERECALL_DB_PASSWORD` to a password of your choice. Docker Compose reads it when it creates the database.
+2. In `backend/.env`, set `ERECALL_DATABASE_URL` and `ERECALL_TEST_DATABASE_URL` with the same password:
+
+```text
+ERECALL_DATABASE_URL=postgresql+asyncpg://erecall:<password>@127.0.0.1:5432/erecall
+ERECALL_TEST_DATABASE_URL=postgresql+asyncpg://erecall:<password>@127.0.0.1:5432/erecall_test
+```
+
+Leave a value empty to use its default. Environment variables take priority over `backend/.env`.
+
+### 2. Start the database
+
+```bash
+docker compose up -d db
+docker compose ps
+```
+
+Wait until the `db` service shows `healthy`. The first start creates two databases: `erecall` for the app and `erecall_test` for the tests. The data lives in the `erecall-db-data` volume, so it survives restarts.
+
+The test database is created by `infrastructure/postgres/init/01-create-test-database.sql`, which only runs when the volume is new. To start over with empty databases, run `docker compose down -v` and start again. This deletes all local data.
+
+### 3. Run the migrations
 
 ```bash
 cd backend
 uv sync
+uv run alembic upgrade head
+```
+
+The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user.
+
+### 4. Start the backend
+
+```bash
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Open http://127.0.0.1:8000/health. It returns `{"status": "ok"}`.
+Open http://127.0.0.1:8000/health. It returns `{"status": "ok"}`. The backend stops at startup with a clear message if `ERECALL_DATABASE_URL` is missing, or if the compatible provider is chosen without its settings.
 
-### Frontend
+### 5. Start the frontend
 
 In a second terminal:
 
@@ -36,22 +76,52 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The page shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
+Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. Type a message and press Enter or Send. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
+
+### Choosing a provider
+
+`ERECALL_LLM_PROVIDER` in `backend/.env` picks where replies come from:
+
+1. `fake`, the default. Replies with `You said: ` and your last message. No network call, no key. The tests use it.
+2. `compatible`. Sends the conversation to a service that accepts the chat completions format, at `{ERECALL_LLM_BASE_URL}/chat/completions`, with `ERECALL_LLM_API_KEY` as a bearer token and `ERECALL_LLM_MODEL` as the model. All three must be set, or the backend will not start.
+
+If the provider fails, the API returns status 502 with a plain message, keeps the user message, and the page shows the message. See [ADR 0006](adr/0006-use-a-chat-completions-compatible-provider-interface.md).
 
 ### Environment variables
 
-| Variable | App | Default | Purpose |
-| --- | --- | --- | --- |
-| `ERECALL_CORS_ORIGINS` | Backend | `http://127.0.0.1:3000` | Comma-separated list of browser origins allowed to call the API. |
-| `NEXT_PUBLIC_API_URL` | Frontend | `http://127.0.0.1:8000` | Base URL of the backend API. Read at build time. |
+Root `.env`, read by Docker Compose:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ERECALL_DB_PASSWORD` | none, required | Password of the `erecall` database user. |
+
+`backend/.env`, read by the backend and by alembic:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ERECALL_CORS_ORIGINS` | `http://127.0.0.1:3000` | Comma-separated list of browser origins allowed to call the API. |
+| `ERECALL_DATABASE_URL` | none, required | Database for the app and the migrations. |
+| `ERECALL_TEST_DATABASE_URL` | none, required for tests | Database for the tests. Its tables are cleared during test runs. |
+| `ERECALL_LOCAL_USER_NAME` | `Local user` | Display name used to find the local user. |
+| `ERECALL_LLM_PROVIDER` | `fake` | `fake` or `compatible`. |
+| `ERECALL_LLM_BASE_URL` | none | Base URL of the chat completions service. Required for `compatible`. |
+| `ERECALL_LLM_API_KEY` | none | Bearer key for the service. Required for `compatible`. Never logged or returned. |
+| `ERECALL_LLM_MODEL` | none | Model name sent with each request. Required for `compatible`. |
+| `ERECALL_LLM_TIMEOUT_SECONDS` | `60` | How long to wait for a reply. |
+
+Frontend, in `frontend/.env.local`:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Base URL of the backend API. Read at build time. |
 
 If you change the frontend port or address, add the new origin to `ERECALL_CORS_ORIGINS`.
 
 ## Checks
 
-Run these before opening a pull request. CI runs the same commands in two jobs, `backend` and `frontend`, on every pull request and on every push to `main`. See `.github/workflows/ci.yml`.
+Run these before opening a pull request. CI runs the same commands in two jobs, `backend` and `frontend`, on every pull request and on every push to `main`. The backend job starts its own PostgreSQL 18 service with no password. See `.github/workflows/ci.yml`.
 
-Backend, from `backend/`:
+Backend, from `backend/`, with the database running:
 
 ```bash
 uv sync --locked
@@ -63,7 +133,7 @@ uv run pytest
 
 1. ruff lints and formats the code, with a line length of 100.
 2. mypy checks `app/` in strict mode.
-3. pytest runs the tests in `backend/tests/`.
+3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation and message tables around each test.
 
 Frontend, from `frontend/`:
 
@@ -80,6 +150,13 @@ npm run build
 
 Markdown checks arrive once there are enough docs to need them.
 
+## Database changes
+
+1. Change the models in `backend/app/db/models.py`.
+2. Create a migration from `backend/`: `uv run alembic revision --autogenerate -m "short description"`.
+3. Read the generated file in `backend/migrations/versions/` and fix it by hand where needed.
+4. Run `uv run alembic upgrade head` and the tests.
+
 ## Testing
 
 Tests grow with the risk of the code:
@@ -94,7 +171,7 @@ Tests grow with the risk of the code:
 
 1. Use environment variables for configuration.
 2. Keep `.env` files local. They are ignored by git.
-3. Add a `.env.example` with placeholder values only when code needs it.
+3. `.env.example` and `backend/.env.example` list every variable with empty values. Copy them and fill in your own.
 4. Never commit real credentials, tokens, private keys or user data.
 
 ## Dependencies

@@ -34,7 +34,7 @@ Cross-project tests, integration tests and fixtures that do not belong to one ru
 
 ### 5. `infrastructure/`
 
-Container, deployment and observability files. Hosting is chosen in Stage 8. See [infrastructure/README.md](../infrastructure/README.md).
+Container, deployment and observability files. It holds the PostgreSQL init script used by `compose.yaml`. Hosting is chosen in Stage 8. See [infrastructure/README.md](../infrastructure/README.md).
 
 ### 6. `docs/`
 
@@ -44,12 +44,17 @@ Architecture, development notes, the roadmap and the [Architecture Decision Reco
 
 The CI workflow in `workflows/ci.yml`, and issue and pull request templates.
 
+## Top-level files
+
+1. `compose.yaml`: the local PostgreSQL database for development and tests.
+2. `.env.example`: the variables Docker Compose reads from `.env`, with empty values.
+
 ## Not in the repository yet
 
-1. Conversation, memory and retrieval code.
+1. Memory and retrieval code.
 2. Shared schemas and contracts in `shared/`.
-3. Container or deployment configuration.
-4. Storage services such as PostgreSQL, Qdrant and Redis.
+3. Container images for the apps and deployment configuration.
+4. Qdrant and Redis.
 5. Sample credentials or secrets.
 
 The reasons are in [ADR 0002](adr/0002-establish-repository-structure.md) and [ADR 0004](adr/0004-document-technology-direction-before-implementation.md).

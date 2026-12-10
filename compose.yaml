@@ -1,0 +1,22 @@
+name: erecall
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: erecall
+      POSTGRES_DB: erecall
+      POSTGRES_PASSWORD: ${ERECALL_DB_PASSWORD:?Set ERECALL_DB_PASSWORD in the .env file at the repository root}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - erecall-db-data:/var/lib/postgresql
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erecall -d erecall"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  erecall-db-data:
