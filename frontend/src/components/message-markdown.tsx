@@ -39,13 +39,10 @@ function fencedBlock(pre: TreeNode | undefined): FencedBlock | null {
 
 function DraftCard({ source, isMarkdown }: { source: string; isMarkdown: boolean }) {
   return (
-    <div className="group my-2 rounded-md border border-zinc-300 bg-white p-3 first:mt-0 last:mb-0 dark:border-zinc-700 dark:bg-zinc-950">
+    <div className="group my-3 rounded-xl border border-line bg-surface p-4 shadow-xs first:mt-0 last:mb-0">
       <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-500">Draft</span>
-        <CopyButton
-          label="Copy draft"
-          text={isMarkdown ? source : markdownToPlainText(source)}
-        />
+        <span className="text-xs font-medium text-fg-faint">Draft</span>
+        <CopyButton label="Copy draft" text={isMarkdown ? source : markdownToPlainText(source)} />
       </div>
       <MessageMarkdown content={source} />
     </div>
@@ -54,14 +51,12 @@ function DraftCard({ source, isMarkdown }: { source: string; isMarkdown: boolean
 
 function CodeBlock({ source, language }: { source: string; language: string | null }) {
   return (
-    <div className="group my-2 overflow-hidden rounded-md bg-zinc-200 first:mt-0 last:mb-0 dark:bg-zinc-800">
-      <div className="flex min-h-7 items-center justify-between gap-2 border-b border-zinc-300 px-3 py-1 dark:border-zinc-700">
-        <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
-          {language ?? ""}
-        </span>
+    <div className="group my-3 overflow-hidden rounded-xl border border-line bg-bg-subtle first:mt-0 last:mb-0">
+      <div className="flex min-h-8 items-center justify-between gap-2 border-b border-line px-3 py-1">
+        <span className="font-mono text-xs text-fg-faint">{language ?? ""}</span>
         <CopyButton label="Copy code" text={source} />
       </div>
-      <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed">
+      <pre className="overflow-x-auto p-3 font-mono text-[13px] leading-relaxed">
         <code className={language ? `language-${language}` : undefined}>{source}</code>
       </pre>
     </div>
@@ -92,28 +87,23 @@ function domProps<P extends ExtraProps>(props: P): Omit<P, "node"> {
 // Raw HTML in a reply is never rendered, and react-markdown's default URL check
 // drops unsafe link and image addresses.
 const components: Components = {
-  h1: (props) => (
-    <h1 className="mt-3 mb-2 text-lg font-semibold first:mt-0" {...domProps(props)} />
-  ),
+  h1: (props) => <h1 className="mt-5 mb-2 text-lg font-semibold first:mt-0" {...domProps(props)} />,
   h2: (props) => (
-    <h2 className="mt-3 mb-2 text-base font-semibold first:mt-0" {...domProps(props)} />
+    <h2 className="mt-4 mb-2 text-base font-semibold first:mt-0" {...domProps(props)} />
   ),
   h3: (props) => <h3 className="mt-3 mb-1 font-semibold first:mt-0" {...domProps(props)} />,
   h4: (props) => <h4 className="mt-2 mb-1 font-medium first:mt-0" {...domProps(props)} />,
   h5: (props) => <h5 className="mt-2 mb-1 font-medium first:mt-0" {...domProps(props)} />,
   h6: (props) => (
-    <h6
-      className="mt-2 mb-1 font-medium text-zinc-600 first:mt-0 dark:text-zinc-400"
-      {...domProps(props)}
-    />
+    <h6 className="mt-2 mb-1 font-medium text-fg-muted first:mt-0" {...domProps(props)} />
   ),
-  p: (props) => <p className="my-2 first:mt-0 last:mb-0" {...domProps(props)} />,
+  p: (props) => <p className="my-3 first:mt-0 last:mb-0" {...domProps(props)} />,
   a: (props) => (
     <a
       {...domProps(props)}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-blue-700 underline underline-offset-2 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
+      className="text-accent-text underline underline-offset-2 hover:decoration-2"
     />
   ),
   ul: (props) => (
@@ -124,7 +114,7 @@ const components: Components = {
   ),
   blockquote: (props) => (
     <blockquote
-      className="my-2 border-l-4 border-zinc-300 pl-3 text-zinc-600 first:mt-0 last:mb-0 dark:border-zinc-700 dark:text-zinc-400"
+      className="my-3 border-l-2 border-line-strong pl-3 text-fg-muted first:mt-0 last:mb-0"
       {...domProps(props)}
     />
   ),
@@ -132,7 +122,7 @@ const components: Components = {
   code: (props) => (
     <code
       {...domProps(props)}
-      className="rounded bg-zinc-200 px-1 py-0.5 font-mono text-[0.85em] dark:bg-zinc-800"
+      className="rounded bg-surface-active px-1 py-0.5 font-mono text-[0.85em]"
     />
   ),
   pre: ({ node }) => <FencedBlockView node={node} />,
@@ -142,17 +132,10 @@ const components: Components = {
     </div>
   ),
   th: (props) => (
-    <th
-      className="border border-zinc-300 bg-zinc-200 px-2 py-1 font-semibold dark:border-zinc-700 dark:bg-zinc-800"
-      {...domProps(props)}
-    />
+    <th className="border border-line bg-bg-subtle px-2 py-1 font-semibold" {...domProps(props)} />
   ),
-  td: (props) => (
-    <td className="border border-zinc-300 px-2 py-1 dark:border-zinc-700" {...domProps(props)} />
-  ),
-  hr: (props) => (
-    <hr className="my-3 border-zinc-300 dark:border-zinc-700" {...domProps(props)} />
-  ),
+  td: (props) => <td className="border border-line px-2 py-1" {...domProps(props)} />,
+  hr: (props) => <hr className="my-4 border-line" {...domProps(props)} />,
 };
 
 export function MessageMarkdown({ content }: { content: string }) {

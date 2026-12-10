@@ -24,6 +24,8 @@ Stage 6: Memory controls and upkeep is done. A Memories page lists memories by s
 
 Stage 7: Evaluation and observability is in progress. Evaluation suites measure memory extraction, retrieval and reconciliation on made-up data, and CI fails when the fake-provider scores drop. The backend writes JSON log lines and can send traces and metrics with OpenTelemetry to a local Grafana container. Telemetry and logs never hold message or memory text.
 
+The interface was refreshed: a sidebar with search and grouped conversations, a calmer chat view, light and dark themes, and a clearer Memories page.
+
 There is no deployed service yet.
 
 ## Planned architecture

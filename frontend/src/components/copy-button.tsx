@@ -91,7 +91,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         type="button"
         aria-label={label}
         onClick={() => void copy()}
-        className={`rounded border border-zinc-300 bg-white px-2 py-0.5 font-sans text-xs text-zinc-700 transition-opacity hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 ${shown}`}
+        className={`rounded-md border border-line bg-surface px-2 py-0.5 font-sans text-xs text-fg-muted transition-opacity hover:bg-surface-hover hover:text-fg ${shown}`}
       >
         {labels[status]}
       </button>

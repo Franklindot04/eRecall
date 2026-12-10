@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
+import { DownloadIcon, MemoryIcon, SearchIcon } from "@/components/icons";
+import { MemoryCard, typeLabels } from "@/components/memory-card";
+import { secondaryButton } from "@/components/ui";
 import {
-  ApiError,
-  MAX_MEMORY_LENGTH,
   MEMORY_TYPES,
   type Memory,
   type MemoryChanges,
@@ -16,307 +17,32 @@ import {
   listMemories,
   updateMemory,
 } from "@/lib/api";
-import { EveryReplyMark } from "@/components/every-reply-mark";
+import { errorText } from "@/lib/errors";
+import { countByTab, filterMemories, inTab, toggleType } from "@/lib/memory-filters";
 
-const filters: { value: MemoryFilter; label: string }[] = [
+const tabs: { value: MemoryFilter; label: string }[] = [
   { value: "active", label: "Active" },
   { value: "archived", label: "Archived" },
   { value: "all", label: "All" },
 ];
 
-const typeLabels: Record<MemoryType, string> = {
-  fact: "Fact",
-  preference: "Preference",
-  event: "Event",
-  goal: "Goal",
-};
-
-const emptyText: Record<MemoryFilter, string> = {
-  active: "No active memories.",
-  archived: "No archived memories.",
-  all: "No memories yet.",
-};
-
-const buttonBase =
-  "rounded-md px-2.5 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 disabled:opacity-50";
-const quietButton = `${buttonBase} border border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900`;
-const strongButton = `${buttonBase} bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300`;
-const dangerButton = `${buttonBase} bg-red-700 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-500`;
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-  return "Something went wrong. Please try again.";
-}
-
-function shown(memory: Memory, filter: MemoryFilter): boolean {
-  return filter === "all" || memory.status === filter;
-}
-
-type Mode = "view" | "edit" | "confirm-delete";
-
-type MemoryItemProps = {
-  memory: Memory;
-  busy: boolean;
-  onChange: (memory: Memory, changes: MemoryChanges, done: string) => Promise<boolean>;
-  onDelete: (memory: Memory) => Promise<boolean>;
-};
-
-function MemoryItem({ memory, busy, onChange, onDelete }: MemoryItemProps) {
-  const [mode, setMode] = useState<Mode>("view");
-  const [content, setContent] = useState(memory.content);
-  const [type, setType] = useState<MemoryType>(memory.type);
-  const editButton = useRef<HTMLButtonElement>(null);
-  const deleteButton = useRef<HTMLButtonElement>(null);
-  const contentBox = useRef<HTMLTextAreaElement>(null);
-  const cancelDelete = useRef<HTMLButtonElement>(null);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
-
-  const contentId = `memory-${memory.id}-content`;
-  const typeId = `memory-${memory.id}-type`;
-  const archived = memory.status === "archived";
-
-  useEffect(() => {
-    if (mode === "edit") {
-      contentBox.current?.focus();
-    } else if (mode === "confirm-delete") {
-      cancelDelete.current?.focus();
-    } else if (returnFocus.current) {
-      returnFocus.current.focus();
-      returnFocus.current = null;
-    }
-  }, [mode]);
-
-  function startEdit() {
-    setContent(memory.content);
-    setType(memory.type);
-    setMode("edit");
-  }
-
-  function leave(button: HTMLButtonElement | null) {
-    returnFocus.current = button;
-    setMode("view");
-  }
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    const text = content.trim();
-    if (!text) {
-      return;
-    }
-    const changes: MemoryChanges = {};
-    if (text !== memory.content) {
-      changes.content = text;
-    }
-    if (type !== memory.type) {
-      changes.type = type;
-    }
-    if (Object.keys(changes).length === 0) {
-      leave(editButton.current);
-      return;
-    }
-    if (await onChange(memory, changes, "Memory saved.")) {
-      leave(editButton.current);
-    }
-  }
-
-  function onEditKeyDown(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      leave(editButton.current);
-    }
-  }
-
-  if (mode === "edit") {
-    return (
-      <form
-        onSubmit={(event) => void save(event)}
-        onKeyDown={onEditKeyDown}
-        aria-label="Edit memory"
-        className="flex flex-col gap-2"
-      >
-        <label htmlFor={contentId} className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-          Memory text
-        </label>
-        <textarea
-          id={contentId}
-          ref={contentBox}
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          maxLength={MAX_MEMORY_LENGTH}
-          rows={2}
-          required
-          disabled={busy}
-          className="resize-y rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400 disabled:opacity-50 dark:border-zinc-700"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor={typeId} className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            Type
-          </label>
-          <select
-            id={typeId}
-            value={type}
-            onChange={(event) => setType(event.target.value as MemoryType)}
-            disabled={busy}
-            className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-950"
-          >
-            {MEMORY_TYPES.map((value) => (
-              <option key={value} value={value}>
-                {typeLabels[value]}
-              </option>
-            ))}
-          </select>
-          <span className="flex-1" />
-          <button
-            type="button"
-            onClick={() => leave(editButton.current)}
-            disabled={busy}
-            className={quietButton}
-          >
-            Cancel
-          </button>
-          <button type="submit" disabled={busy || !content.trim()} className={strongButton}>
-            Save
-          </button>
-        </div>
-      </form>
-    );
-  }
-
+function EmptyState({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-          {typeLabels[memory.type]}
-        </span>
-        {memory.applies_to_every_reply && <EveryReplyMark />}
-        {memory.edited && (
-          <span className="rounded-full border border-zinc-300 px-2 py-0.5 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-            Edited
-          </span>
-        )}
-        {archived && (
-          <span className="rounded-full border border-amber-300 px-2 py-0.5 text-amber-800 dark:border-amber-700 dark:text-amber-300">
-            Archived
-          </span>
-        )}
-      </div>
-      <p className={`text-sm ${archived ? "text-zinc-500" : ""}`}>{memory.content}</p>
-      <p className="text-xs text-zinc-500">
-        From{" "}
-        <Link
-          href={`/?conversation=${encodeURIComponent(memory.conversation_id)}`}
-          className="underline underline-offset-2 hover:text-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 dark:hover:text-zinc-200"
-        >
-          {memory.conversation_title ?? "Untitled conversation"}
-        </Link>
-      </p>
-
-      {mode === "confirm-delete" ? (
-        <div
-          role="group"
-          aria-label="Confirm delete"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 dark:border-red-800 dark:bg-red-950"
-        >
-          <p className="flex-1 text-xs text-red-800 dark:text-red-200">
-            Delete this memory? This cannot be undone.
-          </p>
-          <button
-            type="button"
-            ref={cancelDelete}
-            onClick={() => leave(deleteButton.current)}
-            disabled={busy}
-            className={quietButton}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => void onDelete(memory)}
-            disabled={busy}
-            className={dangerButton}
-          >
-            Delete
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            ref={editButton}
-            onClick={startEdit}
-            disabled={busy}
-            aria-label={`Edit memory: ${memory.content}`}
-            className={quietButton}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              void onChange(
-                memory,
-                { status: archived ? "active" : "archived" },
-                archived ? "Memory restored." : "Memory archived.",
-              )
-            }
-            disabled={busy}
-            aria-label={`${archived ? "Restore" : "Archive"} memory: ${memory.content}`}
-            className={quietButton}
-          >
-            {archived ? "Restore" : "Archive"}
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={memory.applies_to_every_reply}
-            // aria-disabled instead of disabled, so the switch keeps keyboard
-            // focus while the change is saved and can be toggled again.
-            aria-disabled={busy}
-            onClick={() => {
-              if (busy) {
-                return;
-              }
-              void onChange(
-                memory,
-                { applies_to_every_reply: !memory.applies_to_every_reply },
-                memory.applies_to_every_reply
-                  ? "Memory no longer used in every reply."
-                  : "Memory used in every reply.",
-              );
-            }}
-            aria-label={`Use in every reply: ${memory.content}`}
-            className={`${quietButton} inline-flex items-center gap-2 aria-disabled:opacity-50`}
-          >
-            <span
-              aria-hidden="true"
-              className={`inline-block h-3 w-3 rounded-full border ${
-                memory.applies_to_every_reply
-                  ? "border-sky-600 bg-sky-600 dark:border-sky-400 dark:bg-sky-400"
-                  : "border-zinc-400"
-              }`}
-            />
-            Use in every reply
-          </button>
-          <button
-            type="button"
-            ref={deleteButton}
-            onClick={() => setMode("confirm-delete")}
-            disabled={busy}
-            aria-label={`Delete memory: ${memory.content}`}
-            className={quietButton}
-          >
-            Delete
-          </button>
-        </div>
-      )}
+    <div className="flex flex-col items-center rounded-2xl border border-dashed border-line-strong px-6 py-12 text-center">
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-active text-fg-muted">
+        <MemoryIcon size={20} />
+      </span>
+      <p className="mt-3 text-[15px] font-medium text-fg">{title}</p>
+      <div className="mt-1 max-w-sm text-sm text-fg-muted">{children}</div>
     </div>
   );
 }
 
 export function MemoryList() {
-  const [filter, setFilter] = useState<MemoryFilter>("active");
+  const [tab, setTab] = useState<MemoryFilter>("active");
+  const [search, setSearch] = useState("");
+  const [types, setTypes] = useState<MemoryType[]>([]);
+  // Every memory, active and archived. Tabs, counts, search and types are worked out here.
   const [memories, setMemories] = useState<Memory[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -324,15 +50,19 @@ export function MemoryList() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const tabButtons = useRef<Record<MemoryFilter, HTMLButtonElement | null>>({
+    active: null,
+    archived: null,
+    all: null,
+  });
 
   useEffect(() => {
     let active = true;
-    listMemories(filter)
+    listMemories("all")
       .then((items) => {
         if (active) {
           setMemories(items);
           setError(null);
-          setNotice("");
         }
       })
       .catch((caught: unknown) => {
@@ -348,14 +78,45 @@ export function MemoryList() {
     return () => {
       active = false;
     };
-  }, [filter]);
+  }, []);
 
-  function choose(next: MemoryFilter) {
-    if (next !== filter) {
-      setNotice("");
-      setLoaded(false);
-      setFilter(next);
+  const counts = useMemo(() => countByTab(memories), [memories]);
+  const visible = useMemo(
+    () => filterMemories(memories, { tab, text: search, types }),
+    [memories, tab, search, types],
+  );
+  const filtering = search.trim() !== "" || types.length > 0;
+
+  function chooseTab(next: MemoryFilter, focus = false) {
+    setNotice("");
+    setTab(next);
+    if (focus) {
+      tabButtons.current[next]?.focus();
     }
+  }
+
+  // Arrow keys, Home and End move between the tabs, which follow focus.
+  function onTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const index = tabs.findIndex((item) => item.value === tab);
+    let next: number | null = null;
+    if (event.key === "ArrowRight") {
+      next = (index + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      next = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = tabs.length - 1;
+    }
+    if (next !== null) {
+      event.preventDefault();
+      chooseTab(tabs[next].value, true);
+    }
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setTypes([]);
   }
 
   async function change(memory: Memory, changes: MemoryChanges, done: string): Promise<boolean> {
@@ -363,13 +124,10 @@ export function MemoryList() {
     setError(null);
     try {
       const updated = await updateMemory(memory.id, changes);
-      setMemories((items) =>
-        shown(updated, filter)
-          ? items.map((item) => (item.id === updated.id ? updated : item))
-          : items.filter((item) => item.id !== updated.id),
-      );
+      setMemories((items) => items.map((item) => (item.id === updated.id ? updated : item)));
       setNotice(done);
-      if (!shown(updated, filter)) {
+      // A memory that leaves the tab takes focus with it; the heading gets it.
+      if (!inTab(updated, tab)) {
         heading.current?.focus();
       }
       return true;
@@ -419,38 +177,153 @@ export function MemoryList() {
     }
   }
 
+  function emptyState() {
+    if (counts.all === 0) {
+      return (
+        <EmptyState title="No memories yet">
+          As you chat, eRecall keeps facts, preferences, events and goals you share. They show up
+          here, where you can edit or delete them.{" "}
+          <Link href="/" className="font-medium text-accent-text hover:underline">
+            Start a conversation
+          </Link>
+        </EmptyState>
+      );
+    }
+    if (filtering) {
+      return (
+        <EmptyState title="No memories match">
+          {tab === "all" ? "No memory" : `No ${tab} memory`} matches this search and these types.{" "}
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="rounded font-medium text-accent-text hover:underline"
+          >
+            Clear search and filters
+          </button>
+        </EmptyState>
+      );
+    }
+    if (tab === "archived") {
+      return (
+        <EmptyState title="No archived memories">
+          Archive a memory to stop using it in replies without deleting it. Archived memories wait
+          here until you restore them.
+        </EmptyState>
+      );
+    }
+    return (
+      <EmptyState title="No active memories">
+        Every memory is archived. Restore one from the Archived tab to use it in replies again.
+      </EmptyState>
+    );
+  }
+
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 ref={heading} tabIndex={-1} className="text-base font-semibold focus:outline-none">
-          Memories
-        </h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="Show memories" className="flex gap-1">
-            {filters.map((option) => (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="rounded text-2xl font-semibold tracking-tight focus:outline-none"
+          >
+            Memories
+          </h1>
+          <p className="mt-1 text-sm text-fg-muted">
+            What eRecall remembers from your conversations.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void download()}
+          disabled={exporting}
+          className={secondaryButton}
+        >
+          <DownloadIcon size={15} />
+          {exporting ? "Exporting..." : "Export"}
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <div
+          role="tablist"
+          aria-label="Memory status"
+          onKeyDown={onTabKeyDown}
+          className="flex gap-1 border-b border-line"
+        >
+          {tabs.map((option) => {
+            const selected = tab === option.value;
+            return (
               <button
                 key={option.value}
+                ref={(element) => {
+                  tabButtons.current[option.value] = element;
+                }}
                 type="button"
-                aria-pressed={filter === option.value}
-                onClick={() => choose(option.value)}
-                className={`rounded-md px-3 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 ${
-                  filter === option.value
-                    ? "bg-zinc-200 font-medium dark:bg-zinc-800"
-                    : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                role="tab"
+                id={`tab-${option.value}`}
+                aria-selected={selected}
+                aria-controls="memory-panel"
+                tabIndex={selected ? 0 : -1}
+                onClick={() => chooseTab(option.value)}
+                className={`relative -mb-px flex items-center gap-2 rounded-t-lg border-b-2 px-3 py-2 text-sm transition-colors ${
+                  selected
+                    ? "border-accent font-medium text-fg"
+                    : "border-transparent text-fg-muted hover:text-fg"
                 }`}
               >
                 {option.label}
+                <span
+                  className={`rounded-full px-1.5 py-px text-xs tabular-nums ${
+                    selected ? "bg-accent-soft text-accent-text" : "bg-surface-active text-fg-muted"
+                  }`}
+                >
+                  {loaded ? counts[option.value] : "-"}
+                </span>
               </button>
-            ))}
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <label htmlFor="memory-search" className="sr-only">
+              Search memories
+            </label>
+            <SearchIcon
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-faint"
+            />
+            <input
+              id="memory-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search memories"
+              autoComplete="off"
+              className="w-full rounded-lg border border-line bg-surface py-2 pr-3 pl-9 text-sm text-fg placeholder:text-fg-faint"
+            />
           </div>
-          <button
-            type="button"
-            onClick={() => void download()}
-            disabled={exporting}
-            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-          >
-            {exporting ? "Exporting..." : "Export"}
-          </button>
+          <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5">
+            {MEMORY_TYPES.map((value) => {
+              const on = types.includes(value);
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setTypes((chosen) => toggleType(chosen, value, MEMORY_TYPES))}
+                  className={`rounded-full border px-3 py-1 text-[13px] transition-colors ${
+                    on
+                      ? "border-fg bg-fg text-bg"
+                      : "border-line text-fg-muted hover:border-line-strong hover:text-fg"
+                  }`}
+                >
+                  {typeLabels[value]}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -461,33 +334,42 @@ export function MemoryList() {
       {error && (
         <p
           role="alert"
-          className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+          className="rounded-xl border border-danger-line bg-danger-soft px-4 py-2.5 text-sm text-danger-text"
         >
           {error}
         </p>
       )}
 
-      {!loaded ? (
-        <p className="text-sm text-zinc-500">Loading...</p>
-      ) : memories.length === 0 ? (
-        <p className="text-sm text-zinc-500">{emptyText[filter]}</p>
-      ) : (
-        <ol aria-label="Memory list" className="flex flex-col gap-3">
-          {memories.map((memory) => (
-            <li
-              key={memory.id}
-              className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
-            >
-              <MemoryItem
-                memory={memory}
-                busy={busyId === memory.id}
-                onChange={change}
-                onDelete={remove}
-              />
-            </li>
-          ))}
-        </ol>
-      )}
+      <div id="memory-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {!loaded ? (
+          <p className="text-sm text-fg-faint">Loading...</p>
+        ) : visible.length === 0 ? (
+          emptyState()
+        ) : (
+          <>
+            {filtering && (
+              <p className="mb-3 text-[13px] text-fg-faint" role="status">
+                {visible.length} {visible.length === 1 ? "memory matches" : "memories match"}.
+              </p>
+            )}
+            <ol aria-label="Memory list" className="flex flex-col gap-3">
+              {visible.map((memory) => (
+                <li
+                  key={memory.id}
+                  className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5"
+                >
+                  <MemoryCard
+                    memory={memory}
+                    busy={busyId === memory.id}
+                    onChange={change}
+                    onDelete={remove}
+                  />
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </div>
     </div>
   );
 }
