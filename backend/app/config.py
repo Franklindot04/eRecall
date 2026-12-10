@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 60.0
 
     memory_extraction_enabled: bool = True
+
+    vector_store: str = "pgvector"
+    embedding_model: str | None = None
+    retrieval_limit: Annotated[int, Field(ge=1, le=50)] = 5
+    # Embedding models give loosely related texts low cosine similarity, so 0.15 keeps
+    # related memories while still dropping unrelated ones.
+    retrieval_min_similarity: Annotated[float, Field(ge=-1, le=1)] = 0.15
 
     @field_validator("cors_origins", mode="before")
     @classmethod

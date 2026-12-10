@@ -20,7 +20,7 @@ Pull candidate memories out of conversations and store them as structured record
 
 ## Stage 5: Memory retrieval
 
-Embed memory records and search them by meaning. Add the most relevant memories to the context of each new conversation turn.
+Embed memory records and search them by meaning. Add the most relevant memories to the context of each new conversation turn. Vectors are kept in PostgreSQL with pgvector, behind a vector store interface, with Qdrant planned as the next store (issue #13).
 
 ## Stage 6: Memory controls and upkeep
 

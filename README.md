@@ -16,9 +16,11 @@ Stage 2: Application skeleton is done.
 
 Stage 3: Conversations is done. It added a local PostgreSQL database, stored conversations and messages, a chat provider interface with a fake provider and a chat completions compatible provider, and a chat page in the frontend.
 
-Stage 4: Memory extraction and storage is in progress. This stage pulls facts, preferences, events and goals out of user messages after each reply, stores them as memory records linked to the message they came from, and lists them at `GET /memories`.
+Stage 4: Memory extraction and storage is done. It pulls facts, preferences, events and goals out of user messages after each reply, stores them as memory records linked to the message they came from, and lists them at `GET /memories`.
 
-Memories are not yet used in replies or shown in the frontend, and there is no deployed service yet.
+Stage 5: Memory retrieval is in progress. Each stored memory is embedded and its vector kept in PostgreSQL with pgvector, behind a vector store interface. Before each reply, the memories closest in meaning to the new message are sent to the chat provider, and the chat page shows which ones were used.
+
+Memories cannot yet be reviewed, corrected or deleted from the frontend, and there is no deployed service yet.
 
 ## Planned architecture
 
@@ -40,7 +42,7 @@ External Providers
 2. API layer: request validation, authentication boundaries and calls into core services.
 3. Core services: conversation handling, memory extraction, retrieval, upkeep and evaluation.
 4. Memory system: structured memory records with source, lifecycle state and deletion.
-5. Persistence and retrieval: structured storage, vector search, and caching or background work when needed.
+5. Persistence and retrieval: structured storage, vector search (PostgreSQL with pgvector now, behind a vector store interface, with Qdrant planned), and caching or background work when needed.
 6. Providers: language models and embedding services behind project-owned interfaces.
 
 See [Architecture](docs/architecture.md) for each layer's job.
@@ -58,13 +60,13 @@ See [Architecture](docs/architecture.md) for each layer's job.
 1. Frontend: Next.js, TypeScript, Tailwind CSS.
 2. Backend: Python, FastAPI, Pydantic.
 3. Structured storage: PostgreSQL.
-4. Vector storage: Qdrant.
+4. Vector storage: PostgreSQL with pgvector now, behind a vector store interface. Qdrant is planned as the next store, tracked in issue #13.
 5. Caching and background work: Redis, once a workflow needs it.
 6. Delivery: Docker and GitHub Actions.
 7. Observability: OpenTelemetry, Prometheus and Grafana.
 8. Providers: language models and embedding services behind provider interfaces.
 
-The backend, frontend, PostgreSQL, Docker (for the local database) and GitHub Actions pieces are set up. The rest are added in the stage that first needs them. See [ADR 0004](docs/adr/0004-document-technology-direction-before-implementation.md).
+The backend, frontend, PostgreSQL with pgvector, Docker (for the local database) and GitHub Actions pieces are set up. The rest are added in the stage that first needs them. See [ADR 0004](docs/adr/0004-document-technology-direction-before-implementation.md) and [ADR 0008](docs/adr/0008-start-with-pgvector-behind-a-vector-store-interface.md).
 
 ## Repository layout
 
@@ -77,7 +79,7 @@ The backend, frontend, PostgreSQL, Docker (for the local database) and GitHub Ac
 |-- infrastructure/     Database setup files; deployment files later
 |-- docs/               Architecture, development notes, roadmap and ADRs
 |-- .github/            CI workflow, issue and pull request templates
-|-- compose.yaml        Local PostgreSQL database
+|-- compose.yaml        Local PostgreSQL database with pgvector
 |-- CONTRIBUTING.md     How to contribute
 |-- SECURITY.md         How to report a vulnerability
 |-- CODE_OF_CONDUCT.md  Community rules

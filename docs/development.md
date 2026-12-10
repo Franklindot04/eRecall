@@ -44,7 +44,7 @@ docker compose up -d db
 docker compose ps
 ```
 
-Wait until the `db` service shows `healthy`. The first start creates two databases: `erecall` for the app and `erecall_test` for the tests. The data lives in the `erecall-db-data` volume, so it survives restarts.
+Wait until the `db` service shows `healthy`. The image is `pgvector/pgvector:pg18`, PostgreSQL 18 with the pgvector extension. The first start creates two databases: `erecall` for the app and `erecall_test` for the tests. The data lives in the `erecall-db-data` volume, so it survives restarts.
 
 The test database is created by `infrastructure/postgres/init/01-create-test-database.sql`, which only runs when the volume is new. To start over with empty databases, run `docker compose down -v` and start again. This deletes all local data.
 
@@ -56,7 +56,13 @@ uv sync
 uv run alembic upgrade head
 ```
 
-The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table.
+The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table. The third creates the `vector` extension and the `memory_embeddings` table.
+
+If you already had memories before the third migration, give them vectors once:
+
+```bash
+uv run python -m app.embeddings.reindex --missing-only
+```
 
 ### 4. Start the backend
 
@@ -64,7 +70,7 @@ The first migration creates the `users`, `conversations` and `messages` tables a
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Open http://127.0.0.1:8000/health. It returns `{"status": "ok"}`. The backend stops at startup with a clear message if `ERECALL_DATABASE_URL` is missing, or if the compatible provider is chosen without its settings.
+Open http://127.0.0.1:8000/health. It returns `{"status": "ok"}`. The backend stops at startup with a clear message if `ERECALL_DATABASE_URL` is missing, if the compatible provider is chosen without its settings, or if `ERECALL_VECTOR_STORE` names a store that does not exist.
 
 ### 5. Start the frontend
 
@@ -76,14 +82,14 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. Type a message and press Enter or Send. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
+Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. Type a message and press Enter or Send. When a reply used stored memories, a muted line under it says how many and expands to list them. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
 
 ### Choosing a provider
 
 `ERECALL_LLM_PROVIDER` in `backend/.env` picks where replies come from:
 
 1. `fake`, the default. Replies with `You said: ` and your last message. No network call, no key. The tests use it.
-2. `compatible`. Sends the conversation to a service that accepts the chat completions format, at `{ERECALL_LLM_BASE_URL}/chat/completions`, with `ERECALL_LLM_API_KEY` as a bearer token and `ERECALL_LLM_MODEL` as the model. All three must be set, or the backend will not start.
+2. `compatible`. Sends the conversation to a service that accepts the chat completions format, at `{ERECALL_LLM_BASE_URL}/chat/completions`, with `ERECALL_LLM_API_KEY` as a bearer token and `ERECALL_LLM_MODEL` as the model. Embeddings go to `{ERECALL_LLM_BASE_URL}/embeddings` with `ERECALL_EMBEDDING_MODEL`. All four must be set, or the backend will not start.
 
 If the provider fails, the API returns status 502 with a plain message, keeps the user message, and the page shows the message. See [ADR 0006](adr/0006-use-a-chat-completions-compatible-provider-interface.md).
 
@@ -104,7 +110,34 @@ curl -s -X POST http://127.0.0.1:8000/conversations/<conversation id>/messages -
 curl -s http://127.0.0.1:8000/memories
 ```
 
-`GET /memories` lists the active memories, newest first, each with its type, content, confidence, `source_message_id` and `conversation_id`. Add `?conversation_id=<conversation id>` to see one conversation's memories. You can also open http://127.0.0.1:8000/docs and call the endpoints from there. The frontend does not show memories yet.
+`GET /memories` lists the active memories, newest first, each with its type, content, confidence, `source_message_id` and `conversation_id`. Add `?conversation_id=<conversation id>` to see one conversation's memories. You can also open http://127.0.0.1:8000/docs and call the endpoints from there. The frontend does not list stored memories yet.
+
+### Memory retrieval
+
+Each stored memory is turned into a vector of 1536 numbers by an embedding provider and kept in a vector store. Before each reply, the backend embeds the new user message, finds the local user's active memories closest to it, and sends them first, as one system message, to the chat provider. The system message tells the provider these are things the user shared before, to use them when relevant and not to repeat them back unless asked. It is never stored as a conversation message.
+
+1. The embedding provider follows `ERECALL_LLM_PROVIDER`. With `fake`, `FakeEmbeddingProvider` hashes the words of each text into a vector with no network call, so texts that share words come out as similar. With `compatible`, `CompatibleEmbeddingProvider` sends texts to `{ERECALL_LLM_BASE_URL}/embeddings` with the same key and the model in `ERECALL_EMBEDDING_MODEL`. The backend will not start without that model.
+2. The vector store is chosen by `ERECALL_VECTOR_STORE`. Only `pgvector` is supported: vectors live in the `memory_embeddings` table in the same PostgreSQL database. Qdrant is planned as the next store, tracked in issue #13. See [ADR 0008](adr/0008-start-with-pgvector-behind-a-vector-store-interface.md).
+3. At most `ERECALL_RETRIEVAL_LIMIT` memories are used, each with a cosine similarity of at least `ERECALL_RETRIEVAL_MIN_SIMILARITY`. Archived memories and memories without a vector are never used.
+4. New memories are embedded right after extraction stores them. If that fails, the memory is kept without a vector.
+5. If embedding or search fails while answering, the reply goes ahead without memories.
+
+The response of `POST /conversations/{id}/messages` lists the memories that were sent in `memories_used`. Under such a reply, the chat page shows "Used 1 memory" or "Used N memories", which expands to list them. Try it with the fake provider: send "Remember that I like green tea" in one conversation, then "What drink do I like?" in a new one.
+
+### Reindexing memories
+
+The reindex command embeds every active memory and stores its vector in the selected store, in batches. From `backend/`:
+
+```bash
+uv run python -m app.embeddings.reindex --missing-only
+uv run python -m app.embeddings.reindex
+```
+
+1. `--missing-only` fills in only the memories that have no vector yet, for example after an embedding failure or after the upgrade to migration 0003.
+2. Without it, every active memory is embedded again. Run this after changing the embedding model, since vectors from different models cannot be compared.
+3. `--batch-size` sets how many memories go in one embedding request. The default is 100.
+
+It prints counts only. It is also how memories move to another vector store later: add the store, switch `ERECALL_VECTOR_STORE`, and run it.
 
 ### Environment variables
 
@@ -128,6 +161,10 @@ Root `.env`, read by Docker Compose:
 | `ERECALL_LLM_MODEL` | none | Model name sent with each request. Required for `compatible`. |
 | `ERECALL_LLM_TIMEOUT_SECONDS` | `60` | How long to wait for a reply. |
 | `ERECALL_MEMORY_EXTRACTION_ENABLED` | `true` | Set to `false` to stop extracting memories from new messages. |
+| `ERECALL_VECTOR_STORE` | `pgvector` | Where memory vectors are kept. Only `pgvector` is supported; any other value stops the backend at startup. |
+| `ERECALL_EMBEDDING_MODEL` | none | Embedding model sent to `{ERECALL_LLM_BASE_URL}/embeddings`. Required for `compatible`. |
+| `ERECALL_RETRIEVAL_LIMIT` | `5` | Most memories added to one reply, from 1 to 50. |
+| `ERECALL_RETRIEVAL_MIN_SIMILARITY` | `0.15` | Lowest cosine similarity, from -1 to 1, for a memory to be used. |
 
 Frontend, in `frontend/.env.local`:
 
@@ -139,7 +176,7 @@ If you change the frontend port or address, add the new origin to `ERECALL_CORS_
 
 ## Checks
 
-Run these before opening a pull request. CI runs the same commands in two jobs, `backend` and `frontend`, on every pull request and on every push to `main`. The backend job starts its own PostgreSQL 18 service with no password. See `.github/workflows/ci.yml`.
+Run these before opening a pull request. CI runs the same commands in two jobs, `backend` and `frontend`, on every pull request and on every push to `main`. The backend job starts its own PostgreSQL 18 service with pgvector, from the same `pgvector/pgvector:pg18` image, with no password. See `.github/workflows/ci.yml`.
 
 Backend, from `backend/`, with the database running:
 
@@ -153,7 +190,7 @@ uv run pytest
 
 1. ruff lints and formats the code, with a line length of 100.
 2. mypy checks `app/` in strict mode.
-3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation, message and memory tables around each test.
+3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation, message, memory and memory vector tables around each test. The tests use the fake or scripted providers only.
 
 Frontend, from `frontend/`:
 

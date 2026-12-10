@@ -10,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.db.models import User
+from app.embeddings import EmbeddingProvider
 from app.memory import MemoryExtractor
 from app.providers import ChatProvider
+from app.vectors import VectorStore
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -61,3 +63,26 @@ def get_memory_extractor(request: Request) -> MemoryExtractor | None:
 
 
 MemoryExtractorDep = Annotated[MemoryExtractor | None, Depends(get_memory_extractor)]
+
+
+def get_embedder(request: Request) -> EmbeddingProvider:
+    """Return the embedding provider chosen at startup."""
+    embedder: EmbeddingProvider = request.app.state.embedder
+    return embedder
+
+
+def get_vector_store(request: Request) -> VectorStore:
+    """Return the vector store chosen at startup."""
+    store: VectorStore = request.app.state.vector_store
+    return store
+
+
+def get_settings_from_app(request: Request) -> Settings:
+    """Return the settings the app was built with."""
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+EmbedderDep = Annotated[EmbeddingProvider, Depends(get_embedder)]
+VectorStoreDep = Annotated[VectorStore, Depends(get_vector_store)]
+SettingsDep = Annotated[Settings, Depends(get_settings_from_app)]

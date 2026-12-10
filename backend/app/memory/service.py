@@ -8,9 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Memory, MemoryStatus, Message, MessageRole
+from app.embeddings import EmbeddingProvider
 from app.memory.base import MemoryExtractor
+from app.memory.indexing import index_memories
 from app.memory.language_model import RECENT_MESSAGE_LIMIT
 from app.providers import ChatMessage
+from app.vectors import VectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -23,13 +26,17 @@ async def extract_memories_for_message(
     session_factory: async_sessionmaker[AsyncSession],
     extractor: MemoryExtractor,
     message_id: uuid.UUID,
+    embedder: EmbeddingProvider | None = None,
+    vector_store: VectorStore | None = None,
 ) -> list[Memory]:
     """Find memories in one stored user message and save them, linked to it.
 
     A candidate whose content matches an active memory of the same user, ignoring
-    case and surrounding spaces, is skipped. Errors are logged with the message id
-    and the error type only, and never raised: the chat must not depend on this.
-    Returns the memories that were stored.
+    case and surrounding spaces, is skipped. When an embedder and a vector store
+    are given, each stored memory is then embedded and its vector stored; a
+    memory whose embedding fails is kept without a vector. Errors are logged with
+    the message id and the error type only, and never raised: the chat must not
+    depend on this. Returns the memories that were stored.
     """
     try:
         async with session_factory() as session:
@@ -90,7 +97,10 @@ async def extract_memories_for_message(
                 stored.append(memory)
 
             await session.commit()
-            return stored
+
+        if embedder is not None and vector_store is not None:
+            await index_memories(stored, embedder, vector_store)
+        return stored
     except Exception as error:
         logger.warning(
             "Memory extraction failed for message %s (%s)", message_id, type(error).__name__

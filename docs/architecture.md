@@ -1,6 +1,6 @@
 # Architecture
 
-This is the planned shape of eRecall. It sets out each layer's job and where the boundaries sit. Stage 3 adds the first working path through it: the chat page, the conversation API, stored conversations and messages, and a chat provider. Stage 4 adds the first part of the memory system: memories are extracted from user messages and stored as records. Retrieval, review in the client and upkeep come in later stages.
+This is the planned shape of eRecall. It sets out each layer's job and where the boundaries sit. Stage 3 adds the first working path through it: the chat page, the conversation API, stored conversations and messages, and a chat provider. Stage 4 adds the first part of the memory system: memories are extracted from user messages and stored as records. Stage 5 adds retrieval: memories are embedded, kept in a vector store, and the closest ones are sent with each new message. Review in the client and upkeep come in later stages.
 
 ## System shape
 
@@ -24,7 +24,7 @@ The reasons for this layout are in [ADR 0003](adr/0003-adopt-layered-memory-firs
 
 ### 1. Client / Frontend
 
-The client is where the user chats, reviews stored memories, and corrects or deletes them. It does not extract or retrieve memories itself.
+The client is where the user chats, reviews stored memories, and corrects or deletes them. It does not extract or retrieve memories itself. Under an assistant reply that used memories, the chat page shows a muted "Used N memories" line that expands to list them.
 
 Stack: Next.js, TypeScript and Tailwind CSS. The home page is the chat. All API calls go through `frontend/src/lib/api.ts`.
 
@@ -42,7 +42,7 @@ Planned services:
 
 1. Conversation handling. In Stage 3 this is a single flow in the conversation routes: store the user message, send the history to the chat provider, store the reply.
 2. Memory extraction. In Stage 4 this runs in `backend/app/memory/` as a background task after each reply. See the memory system below.
-3. Memory retrieval.
+3. Memory retrieval. In Stage 5 this runs in `backend/app/memory/retrieval.py` before each reply. See the memory system below.
 4. Memory upkeep.
 5. User memory controls.
 6. Evaluation.
@@ -69,7 +69,15 @@ What exists now, in `backend/app/memory/`:
 
 After `POST /conversations/{id}/messages` stores the reply, extraction for the user message is scheduled as a background task with its own database session. The response does not wait for it. `GET /memories` lists the active memories. See [ADR 0007](adr/0007-store-memories-as-records-linked-to-source-messages.md).
 
-Planned: search by meaning through an embedding interface, retrieval into the conversation, upkeep (merging, expiry, archiving and deletion), and user controls to view, correct, export and remove records.
+Retrieval, added in Stage 5:
+
+1. An `EmbeddingProvider` protocol in `backend/app/embeddings/` turns texts into 1536-number vectors. `FakeEmbeddingProvider` hashes words with no network call. `CompatibleEmbeddingProvider` calls `{ERECALL_LLM_BASE_URL}/embeddings`.
+2. A `VectorStore` protocol in `backend/app/vectors/` keeps one vector per memory, with its user and status, and searches by cosine similarity. The first store, `PgVectorStore`, uses the `memory_embeddings` table in PostgreSQL with pgvector. Qdrant is planned as the next store, tracked in issue #13. See [ADR 0008](adr/0008-start-with-pgvector-behind-a-vector-store-interface.md).
+3. After extraction stores a memory, it is embedded and its vector stored. If embedding fails, the memory is kept without a vector and the reindex command fills it in later.
+4. Before each reply, the new user message is embedded and the store is searched for the user's active memories, at most `ERECALL_RETRIEVAL_LIMIT` and at or above `ERECALL_RETRIEVAL_MIN_SIMILARITY`. The memories found go first in the provider history as one system message, which is never stored. The response lists them in `memories_used`.
+5. If embedding or search fails, the reply goes ahead with no memories.
+
+Planned: upkeep (merging, expiry, archiving and deletion), and user controls to view, correct, export and remove records.
 
 Memory lives in the project's own data, not only inside prompts or a provider's features.
 
@@ -78,7 +86,7 @@ Memory lives in the project's own data, not only inside prompts or a provider's 
 Stack:
 
 1. PostgreSQL for structured data. In use since Stage 3, through SQLAlchemy with asyncpg, with the schema managed by Alembic. Locally it runs from `compose.yaml`.
-2. Qdrant for vector search. Planned.
+2. PostgreSQL with the pgvector extension for vector search, since Stage 5, behind the `VectorStore` interface. Qdrant is planned as the next store, tracked in issue #13.
 3. Redis for caching or background jobs, once a workflow needs it. Planned.
 
 These choices should stay portable and cheap to run.
@@ -87,7 +95,7 @@ These choices should stay portable and cheap to run.
 
 Providers include language models, embedding services, evaluators and telemetry backends. Core services depend on project-owned interfaces, so a provider can be swapped without rewriting memory logic. See [ADR 0005](adr/0005-require-provider-abstractions-for-model-and-embedding-services.md).
 
-The first one is `ChatProvider` in `backend/app/providers/`, with a fake provider for local work and tests and an adapter for services that speak the chat completions format. See [ADR 0006](adr/0006-use-a-chat-completions-compatible-provider-interface.md).
+The first one is `ChatProvider` in `backend/app/providers/`, with a fake provider for local work and tests and an adapter for services that speak the chat completions format. See [ADR 0006](adr/0006-use-a-chat-completions-compatible-provider-interface.md). The second is `EmbeddingProvider` in `backend/app/embeddings/`, chosen by the same `ERECALL_LLM_PROVIDER` setting.
 
 ## Cross-cutting concerns
 

@@ -2,7 +2,7 @@ name: erecall
 
 services:
   db:
-    image: postgres:18
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: erecall
       POSTGRES_DB: erecall
