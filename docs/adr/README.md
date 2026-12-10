@@ -13,6 +13,7 @@ An Architecture Decision Record (ADR) captures one decision that shapes the proj
 7. [ADR 0007: Store Memories as Records Linked to Source Messages](0007-store-memories-as-records-linked-to-source-messages.md)
 8. [ADR 0008: Start with pgvector Behind a Vector Store Interface](0008-start-with-pgvector-behind-a-vector-store-interface.md)
 9. [ADR 0009: Mark Drafts with a Fenced Block Chosen by the Model](0009-mark-drafts-with-a-fenced-block-chosen-by-the-model.md)
+10. [ADR 0010: Reconcile New Memories and Let Users Control Them](0010-reconcile-new-memories-and-let-users-control-them.md)
 
 ## Writing a new ADR
 

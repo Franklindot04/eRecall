@@ -1,18 +1,20 @@
 """Routes for conversations and their messages."""
 
+import logging
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.chat import draft_system_message
-from app.db.models import Conversation, Message, MessageRole
+from app.db.models import Conversation, Memory, Message, MessageRole
 from app.dependencies import (
     EmbedderDep,
     LocalUserDep,
     MemoryExtractorDep,
+    MemoryReconcilerDep,
     ProviderDep,
     SessionDep,
     SettingsDep,
@@ -30,6 +32,8 @@ from app.schemas import (
     MessageExchange,
     MessageRead,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -77,6 +81,54 @@ async def get_conversation(
     return await _load_conversation(session, conversation_id, user_id)
 
 
+@router.delete(
+    "/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={404: {"description": "Conversation not found."}},
+)
+async def delete_conversation(
+    conversation_id: uuid.UUID,
+    session: SessionDep,
+    user_id: LocalUserDep,
+    vector_store: VectorStoreDep,
+) -> Response:
+    """Delete a conversation with its messages, their memories and the memories' vectors.
+
+    The vector of each memory is removed from the vector store first, so a store
+    kept outside PostgreSQL stays in step. The rows then go through the
+    database cascades.
+    """
+    found = await session.scalar(
+        select(Conversation.id).where(
+            Conversation.id == conversation_id, Conversation.user_id == user_id
+        )
+    )
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+
+    memory_ids = await session.scalars(
+        select(Memory.id)
+        .join(Message, Memory.source_message_id == Message.id)
+        .where(Message.conversation_id == conversation_id, Memory.user_id == user_id)
+    )
+    for memory_id in memory_ids:
+        try:
+            await vector_store.delete(memory_id)
+        except Exception as error:
+            logger.warning(
+                "Removing the vector failed for memory %s (%s)", memory_id, type(error).__name__
+            )
+
+    await session.execute(
+        delete(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == user_id
+        )
+    )
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post(
     "/{conversation_id}/messages",
     status_code=status.HTTP_201_CREATED,
@@ -92,6 +144,7 @@ async def send_message(
     user_id: LocalUserDep,
     provider: ProviderDep,
     extractor: MemoryExtractorDep,
+    reconciler: MemoryReconcilerDep,
     embedder: EmbedderDep,
     vector_store: VectorStoreDep,
     settings: SettingsDep,
@@ -156,6 +209,8 @@ async def send_message(
             user_message.id,
             embedder,
             vector_store,
+            reconciler,
+            settings.memory_reconcile_min_similarity,
         )
 
     return MessageExchange(

@@ -2,11 +2,25 @@
 
 This folder holds the eRecall client application, built with Next.js, TypeScript and Tailwind CSS.
 
-The home page is the chat. A side list shows the conversations and a "New conversation" button. The main area shows the selected conversation's messages and a message box with a Send button. While a reply is on its way the page shows a sending state, and if the reply fails it shows the backend's error text. The header shows whether the backend answers on `/health`.
+The home page is the chat. A side list shows the conversations and a "New conversation" button. The main area shows the selected conversation's messages and a message box with a Send button. While a reply is on its way the page shows a sending state, and if the reply fails it shows the backend's error text. The header has "Chat" and "Memories" links and shows whether the backend answers on `/health`.
 
 "New conversation" opens a draft that lives only in the page. It is saved, and shows up in the list, when its first message is sent, so clicking the button again never adds empty conversations.
 
 Replies are rendered as Markdown with GitHub-style tables and lists, using react-markdown and remark-gfm. Raw HTML in a reply is not rendered, links open in a new tab, and your own messages stay plain text.
+
+Each conversation in the list has a Delete button. It asks for confirmation in place, with a second "Delete" and a "Cancel", and says that the memories from that conversation are deleted too. Deleting the open conversation returns to a draft. Opening `/?conversation=<id>` shows that conversation.
+
+## Memories page
+
+`/memories` lists the stored memories, newest first, with their type, text, an "Edited" mark when you changed one, and the conversation they came from as a link back to it in the chat.
+
+1. Active, Archived and All filter the list.
+2. Edit changes the text and type in place. Escape or Cancel leaves without saving.
+3. Archive and Restore move a memory between active and archived. Archived memories are not used in replies.
+4. Delete asks for confirmation in place, with a second "Delete" and a "Cancel".
+5. Export downloads every memory as `erecall-memories.json`.
+
+No browser dialogs are used. Changes are announced to screen readers, and every control has a clear label.
 
 ## Draft cards and copy buttons
 
@@ -19,16 +33,18 @@ Replies are rendered as Markdown with GitHub-style tables and lists, using react
 
 ## What is here
 
-1. `src/app/`: the App Router layout, home page and global styles.
-2. `src/components/chat.tsx`: the conversation list, the draft, messages and message box.
-3. `src/components/message-markdown.tsx`: renders a reply as Markdown, with draft cards and code blocks.
-4. `src/components/copy-button.tsx`: the Copy button used by draft cards and code blocks.
-5. `src/components/backend-status.tsx`: shows `Backend: ok` or `Backend: unreachable`.
-6. `src/lib/api.ts`: the one module that calls the backend. Every request goes through it.
-7. `src/lib/plain-text.ts`: turns Markdown source into plain text for copying a `draft` card.
-8. `src/lib/config.ts`: reads `NEXT_PUBLIC_API_URL`.
-9. `package.json` and `package-lock.json`: dependencies and scripts.
-10. `.nvmrc`: the Node.js major version, 26.
+1. `src/app/`: the App Router layout, the chat home page, the Memories page in `memories/` and global styles.
+2. `src/components/chat.tsx`: the conversation list with delete, the draft, messages and message box.
+3. `src/components/memory-list.tsx`: the Memories page list, filters, edit, archive, delete and export.
+4. `src/components/site-header.tsx`: the header with the Chat and Memories links.
+5. `src/components/message-markdown.tsx`: renders a reply as Markdown, with draft cards and code blocks.
+6. `src/components/copy-button.tsx`: the Copy button used by draft cards and code blocks.
+7. `src/components/backend-status.tsx`: shows `Backend: ok` or `Backend: unreachable`.
+8. `src/lib/api.ts`: the one module that calls the backend. Every request goes through it.
+9. `src/lib/plain-text.ts`: turns Markdown source into plain text for copying a `draft` card.
+10. `src/lib/config.ts`: reads `NEXT_PUBLIC_API_URL`.
+11. `package.json` and `package-lock.json`: dependencies and scripts.
+12. `.nvmrc`: the Node.js major version, 26.
 
 ## Requirements
 

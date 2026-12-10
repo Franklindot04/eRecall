@@ -29,6 +29,36 @@ export type MemoryUsed = {
   content: string;
 };
 
+export type MemoryStatus = "active" | "archived";
+
+export type MemoryFilter = MemoryStatus | "all";
+
+export type Memory = {
+  id: string;
+  type: MemoryType;
+  content: string;
+  confidence: number;
+  status: MemoryStatus;
+  edited: boolean;
+  created_at: string;
+  updated_at: string;
+  source_message_id: string;
+  conversation_id: string;
+  conversation_title: string | null;
+};
+
+export type MemoryChanges = {
+  content?: string;
+  type?: MemoryType;
+  status?: MemoryStatus;
+};
+
+export const MEMORY_TYPES: readonly MemoryType[] = ["fact", "preference", "event", "goal"];
+
+export const MAX_MEMORY_LENGTH = 500;
+
+export const EXPORT_FILE_NAME = "erecall-memories.json";
+
 export type MessageExchange = {
   user_message: Message;
   assistant_message: Message;
@@ -62,7 +92,7 @@ function detailText(body: unknown): string | null {
   return null;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function send(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}${path}`, {
@@ -73,12 +103,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(0, "The backend could not be reached.");
   }
-
-  const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
     const message = detailText(body) ?? `The request failed with status ${response.status}.`;
     throw new ApiError(response.status, message);
   }
+  return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init);
+  const body: unknown = await response.json().catch(() => null);
   return body as T;
 }
 
@@ -115,4 +150,31 @@ export function sendMessage(conversationId: string, content: string): Promise<Me
     `/conversations/${encodeURIComponent(conversationId)}/messages`,
     { method: "POST", body: JSON.stringify({ content }) },
   );
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  await send(`/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function listMemories(status: MemoryFilter): Promise<Memory[]> {
+  return request<Memory[]>(`/memories?status=${encodeURIComponent(status)}`);
+}
+
+export function updateMemory(id: string, changes: MemoryChanges): Promise<Memory> {
+  return request<Memory>(`/memories/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+export async function deleteMemory(id: string): Promise<void> {
+  await send(`/memories/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+// Returns the export file and the file name the backend gave it.
+export async function exportMemories(): Promise<{ blob: Blob; fileName: string }> {
+  const response = await send("/memories/export");
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const named = /filename="([^"]+)"/.exec(disposition);
+  return { blob: await response.blob(), fileName: named ? named[1] : EXPORT_FILE_NAME };
 }

@@ -8,11 +8,39 @@ from app.memory.base import MemoryCandidate, MemoryKind
 from app.providers import ChatMessage
 
 REMEMBER_CONFIDENCE = 0.9
+STOPPED_CONFIDENCE = 0.8
 
 _SENTENCE = re.compile(r"[^.!?\n]+[.!?]*")
 _REMEMBER = re.compile(r"^(?:please\s+)?remember\s+that\s+(?P<rest>.+)$", re.IGNORECASE)
 _DONT = r"(?:don't|don’t|dont|do not)"
 _I_AM = r"(?:i\s+am|i'm|i’m)"
+
+# "I've stopped learning Rust", "I stopped smoking", "I no longer play chess".
+_STOPPED = re.compile(
+    r"^(?:i(?:'ve|’ve|\s+have)?\s+stopped|i\s+no\s+longer)\s+(?P<verb>[a-z]+)(?P<rest>.*)$",
+    re.IGNORECASE,
+)
+_VOWELS = "aeiou"
+
+
+def _ing_form(verb: str) -> str:
+    """Turn a plain verb into its -ing form: play, playing; live, living; run, running."""
+    verb = verb.lower()
+    if verb.endswith("ing"):
+        return verb
+    if verb.endswith("ie"):
+        return verb[:-2] + "ying"
+    if verb.endswith("e") and not verb.endswith(("ee", "ye", "oe")):
+        return verb[:-1] + "ing"
+    if (
+        len(verb) == 3
+        and verb[0] not in _VOWELS
+        and verb[1] in _VOWELS
+        and verb[2] not in _VOWELS + "wxy"
+    ):
+        return verb + verb[-1] + "ing"
+    return verb + "ing"
+
 
 # Each rule: pattern, memory type, confidence, and the template for the content.
 _Rule = tuple[re.Pattern[str], MemoryKind, float, str]
@@ -54,7 +82,19 @@ def _clean(text: str) -> str:
     return " ".join(text.split()).rstrip(".!").strip()
 
 
+def _match_stopped(sentence: str) -> MemoryCandidate | None:
+    found = _STOPPED.match(sentence)
+    if found is None:
+        return None
+    rest = _clean(found.group("rest"))
+    activity = " ".join(part for part in (_ing_form(found.group("verb")), rest) if part)
+    return MemoryCandidate("fact", f"The user has stopped {activity}.", STOPPED_CONFIDENCE)
+
+
 def _match_rules(sentence: str) -> MemoryCandidate | None:
+    stopped = _match_stopped(sentence)
+    if stopped is not None:
+        return stopped
     for pattern, kind, confidence, template in _RULES:
         found = pattern.match(sentence)
         if found is None:
@@ -84,6 +124,9 @@ def _from_sentence(sentence: str) -> MemoryCandidate | None:
 
 class FakeMemoryExtractor:
     """Finds memories in clear first-person sentences such as "I like green tea".
+
+    "I've stopped", "I stopped" and "I no longer" followed by a verb give a fact
+    such as "The user has stopped learning Rust."
 
     Questions are skipped. A message with no matching sentence gives no memories.
     Used with the fake chat provider for local work and in tests.

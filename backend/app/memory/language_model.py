@@ -25,6 +25,13 @@ Reply with one JSON object and nothing else, in this form:
 {{"memories": [{{"type": "preference", "content": "The user likes green tea.", \
 "confidence": 0.9}}]}}
 
+Types:
+1. fact: who the user is and their situation, such as their name, job, where they live \
+and family.
+2. preference: what the user likes, dislikes or prefers.
+3. event: something that happened to the user, or is planned, at a point in time.
+4. goal: something the user is working towards or learning.
+
 Rules:
 1. "type" is one of "fact", "preference", "event" or "goal".
 2. "content" is one short sentence about the user, written in the third person, \
@@ -33,8 +40,11 @@ starting with "The user".
 4. Keep only durable facts about the user: who they are, what they like or dislike, \
 important events in their life, and their goals.
 5. Leave out small talk, questions, one-off requests and anything that is not about the user.
-6. Return at most {MAX_MEMORIES_PER_MESSAGE} items.
-7. If there is nothing worth keeping, reply with {{"memories": []}}."""
+6. When the user says something about them has ended or changed, write the new \
+situation as a memory, for example "The user has stopped learning Rust." or \
+"The user now lives in Berlin."
+7. Return at most {MAX_MEMORIES_PER_MESSAGE} items.
+8. If there is nothing worth keeping, reply with {{"memories": []}}."""
 
 _FENCE = re.compile(r"^```[\w-]*\s*\n?(?P<body>.*?)\n?\s*```$", re.DOTALL)
 
@@ -59,12 +69,18 @@ def _format_prompt(message: str, recent: Sequence[ChatMessage]) -> str:
     return f"Recent conversation:\n{context}\n\nNew user message:\n{message}"
 
 
-def parse_memories(text: str, limit: int = MAX_MEMORIES_PER_MESSAGE) -> list[MemoryCandidate]:
-    """Read the model's reply. Anything that does not fit the expected shape is dropped."""
+def strip_code_fence(text: str) -> str:
+    """Return the text inside a fenced block that wraps the whole reply, else the text."""
     text = text.strip()
     fenced = _FENCE.match(text)
     if fenced is not None:
-        text = fenced.group("body").strip()
+        return fenced.group("body").strip()
+    return text
+
+
+def parse_memories(text: str, limit: int = MAX_MEMORIES_PER_MESSAGE) -> list[MemoryCandidate]:
+    """Read the model's reply. Anything that does not fit the expected shape is dropped."""
+    text = strip_code_fence(text)
 
     try:
         body = json.loads(text)

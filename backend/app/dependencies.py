@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import Settings
 from app.db.models import User
 from app.embeddings import EmbeddingProvider
-from app.memory import MemoryExtractor
+from app.memory import MemoryExtractor, MemoryReconciler
 from app.providers import ChatProvider
 from app.vectors import VectorStore
 
@@ -86,3 +86,12 @@ def get_settings_from_app(request: Request) -> Settings:
 EmbedderDep = Annotated[EmbeddingProvider, Depends(get_embedder)]
 VectorStoreDep = Annotated[VectorStore, Depends(get_vector_store)]
 SettingsDep = Annotated[Settings, Depends(get_settings_from_app)]
+
+
+def get_memory_reconciler(request: Request) -> MemoryReconciler:
+    """Return the memory reconciler chosen at startup."""
+    reconciler: MemoryReconciler = request.app.state.memory_reconciler
+    return reconciler
+
+
+MemoryReconcilerDep = Annotated[MemoryReconciler, Depends(get_memory_reconciler)]

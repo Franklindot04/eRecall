@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -8,6 +9,7 @@ import {
   type ConversationSummary,
   type MemoryUsed,
   createConversation,
+  deleteConversation,
   getConversation,
   listConversations,
   sendMessage,
@@ -41,7 +43,114 @@ function MemoriesUsed({ memories }: { memories: MemoryUsed[] }) {
   );
 }
 
+const smallButton =
+  "rounded-md px-2 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 disabled:opacity-50";
+
+type ConversationItemProps = {
+  conversation: ConversationSummary;
+  isSelected: boolean;
+  disabled: boolean;
+  onOpen: (id: string) => void;
+  onDelete: (id: string) => Promise<boolean>;
+};
+
+function ConversationItem({
+  conversation,
+  isSelected,
+  disabled,
+  onOpen,
+  onDelete,
+}: ConversationItemProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  const title = titleOf(conversation);
+
+  useEffect(() => {
+    if (confirming) {
+      cancelButton.current?.focus();
+    } else if (wasConfirming.current) {
+      deleteButton.current?.focus();
+    }
+    wasConfirming.current = confirming;
+  }, [confirming]);
+
+  async function confirmDelete() {
+    setDeleting(true);
+    const deleted = await onDelete(conversation.id);
+    if (!deleted) {
+      setDeleting(false);
+    }
+  }
+
+  if (confirming) {
+    return (
+      <div
+        role="group"
+        aria-label={`Confirm delete: ${title}`}
+        className="flex flex-col gap-2 rounded-md border border-red-300 bg-red-50 p-2 dark:border-red-800 dark:bg-red-950"
+      >
+        <p className="text-xs text-red-800 dark:text-red-200">
+          Delete &ldquo;{title}&rdquo;? The memories from it will be deleted too.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            ref={cancelButton}
+            onClick={() => setConfirming(false)}
+            disabled={deleting}
+            className={`${smallButton} border border-zinc-300 bg-white hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-950 dark:hover:bg-zinc-900`}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmDelete()}
+            disabled={deleting}
+            className={`${smallButton} bg-red-700 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-500`}
+          >
+            {deleting ? "Deleting..." : "Delete"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="group flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => onOpen(conversation.id)}
+        disabled={disabled}
+        aria-current={isSelected ? "true" : undefined}
+        className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left text-sm disabled:opacity-50 ${
+          isSelected
+            ? "bg-zinc-200 font-medium dark:bg-zinc-800"
+            : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
+        }`}
+      >
+        {title}
+      </button>
+      <button
+        type="button"
+        ref={deleteButton}
+        onClick={() => setConfirming(true)}
+        disabled={disabled}
+        aria-label={`Delete conversation: ${title}`}
+        title="Delete conversation"
+        className={`${smallButton} text-zinc-500 hover:bg-zinc-100 hover:text-red-700 dark:hover:bg-zinc-900 dark:hover:text-red-400`}
+      >
+        Delete
+      </button>
+    </div>
+  );
+}
+
 export function Chat() {
+  const searchParams = useSearchParams();
+  const requestedId = useRef(searchParams.get("conversation"));
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   // null means the local draft is selected: a new conversation that is not saved yet.
   const [selected, setSelected] = useState<ConversationDetail | null>(null);
@@ -73,10 +182,20 @@ export function Chat() {
           return;
         }
         setConversations(items);
-        if (items.length > 0) {
+        // A link such as /?conversation=<id> opens that conversation.
+        const wanted = requestedId.current;
+        if (wanted && items.some((item) => item.id === wanted)) {
+          await openConversation(wanted);
+        } else if (items.length > 0) {
           await openConversation(items[0].id);
+          if (wanted) {
+            setError("That conversation was not found.");
+          }
         } else {
           messageBox.current?.focus();
+          if (wanted) {
+            setError("That conversation was not found.");
+          }
         }
       })
       .catch((caught: unknown) => {
@@ -179,6 +298,23 @@ export function Chat() {
     setSending(false);
   }
 
+  // Deleting the open conversation goes back to the draft.
+  async function removeConversation(id: string): Promise<boolean> {
+    setError(null);
+    try {
+      await deleteConversation(id);
+    } catch (caught) {
+      setError(errorText(caught));
+      return false;
+    }
+    setConversations((items) => items.filter((item) => item.id !== id));
+    if (selected?.id === id) {
+      setSelected(null);
+    }
+    messageBox.current?.focus();
+    return true;
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -202,26 +338,17 @@ export function Chat() {
             <p className="px-2 py-1 text-sm text-zinc-500">No conversations yet.</p>
           ) : (
             <ul className="flex flex-col gap-1">
-              {conversations.map((conversation) => {
-                const isSelected = conversation.id === selected?.id;
-                return (
-                  <li key={conversation.id}>
-                    <button
-                      type="button"
-                      onClick={() => void openConversation(conversation.id)}
-                      disabled={sending}
-                      aria-current={isSelected ? "true" : undefined}
-                      className={`w-full truncate rounded-md px-2 py-1.5 text-left text-sm disabled:opacity-50 ${
-                        isSelected
-                          ? "bg-zinc-200 font-medium dark:bg-zinc-800"
-                          : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                      }`}
-                    >
-                      {titleOf(conversation)}
-                    </button>
-                  </li>
-                );
-              })}
+              {conversations.map((conversation) => (
+                <li key={conversation.id}>
+                  <ConversationItem
+                    conversation={conversation}
+                    isSelected={conversation.id === selected?.id}
+                    disabled={sending}
+                    onOpen={(id) => void openConversation(id)}
+                    onDelete={removeConversation}
+                  />
+                </li>
+              ))}
             </ul>
           )}
         </nav>
