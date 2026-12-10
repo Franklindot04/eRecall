@@ -12,6 +12,7 @@ import {
   listConversations,
   sendMessage,
 } from "@/lib/api";
+import { MessageMarkdown } from "@/components/message-markdown";
 
 const MAX_MESSAGE_LENGTH = 8000;
 
@@ -42,15 +43,18 @@ function MemoriesUsed({ memories }: { memories: MemoryUsed[] }) {
 
 export function Chat() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  // null means the local draft is selected: a new conversation that is not saved yet.
   const [selected, setSelected] = useState<ConversationDetail | null>(null);
-  const [draft, setDraft] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [messageText, setMessageText] = useState("");
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Memories sent with each reply, by assistant message id. Not stored by the backend.
   const [memoriesUsed, setMemoriesUsed] = useState<Record<string, MemoryUsed[]>>({});
   const messagesEnd = useRef<HTMLDivElement>(null);
-  const creating = useRef<Promise<ConversationDetail | null> | null>(null);
+  const messageBox = useRef<HTMLTextAreaElement>(null);
+  const creating = useRef<Promise<ConversationSummary | null> | null>(null);
 
   const openConversation = useCallback(async (id: string) => {
     try {
@@ -71,11 +75,18 @@ export function Chat() {
         setConversations(items);
         if (items.length > 0) {
           await openConversation(items[0].id);
+        } else {
+          messageBox.current?.focus();
         }
       })
       .catch((caught: unknown) => {
         if (active) {
           setError(errorText(caught));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoaded(true);
         }
       });
     return () => {
@@ -87,48 +98,50 @@ export function Chat() {
     messagesEnd.current?.scrollIntoView({ block: "end" });
   }, [selected, pendingText]);
 
-  async function createAndSelect(): Promise<ConversationDetail | null> {
-    try {
-      const created = await createConversation();
-      setConversations((items) => [created, ...items]);
-      const detail: ConversationDetail = { ...created, messages: [] };
-      setSelected(detail);
+  // Selecting the draft only changes local state. There is one draft at a time,
+  // so clicking again while it is selected just focuses the message box.
+  function openDraft() {
+    if (selected !== null) {
+      setSelected(null);
       setError(null);
-      return detail;
-    } catch (caught) {
-      setError(errorText(caught));
-      return null;
     }
+    messageBox.current?.focus();
   }
 
-  // Shares one request when "New conversation" and "Send" overlap.
-  function startConversation(): Promise<ConversationDetail | null> {
+  // Shares one request if a second send starts while the draft is being saved.
+  function createOnce(): Promise<ConversationSummary | null> {
     if (creating.current === null) {
-      creating.current = createAndSelect().finally(() => {
-        creating.current = null;
-      });
+      creating.current = createConversation()
+        .catch((caught: unknown) => {
+          setError(errorText(caught));
+          return null;
+        })
+        .finally(() => {
+          creating.current = null;
+        });
     }
     return creating.current;
   }
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
-    const content = draft.trim();
-    if (!content || sending) {
+    const content = messageText.trim();
+    if (!content || sending || !loaded) {
       return;
     }
 
     setSending(true);
     setError(null);
     setPendingText(content);
-    setDraft("");
+    setMessageText("");
 
-    const conversation =
-      (creating.current ? await creating.current : selected) ?? (await startConversation());
+    // The draft is saved only now, when its first message is sent.
+    const isDraft = selected === null;
+    const conversation = isDraft ? await createOnce() : selected;
     if (!conversation) {
       setSending(false);
       setPendingText(null);
-      setDraft(content);
+      setMessageText(content);
       return;
     }
 
@@ -145,15 +158,23 @@ export function Chat() {
     }
 
     // Reload in both cases: the user message is stored even when the reply fails.
+    let summary: ConversationSummary = conversation;
     try {
       const fresh = await getConversation(conversation.id);
       setSelected(fresh);
-      setConversations((items) =>
-        items.map((item) => (item.id === fresh.id ? { ...item, title: fresh.title } : item)),
-      );
+      summary = fresh;
     } catch (caught) {
       setError(errorText(caught));
+      if (isDraft) {
+        setSelected({ ...conversation, messages: [] });
+      }
     }
+    const { id, title, created_at, updated_at } = summary;
+    setConversations((items) =>
+      isDraft
+        ? [{ id, title, created_at, updated_at }, ...items.filter((item) => item.id !== id)]
+        : items.map((item) => (item.id === id ? { ...item, title } : item)),
+    );
     setPendingText(null);
     setSending(false);
   }
@@ -170,7 +191,7 @@ export function Chat() {
       <aside className="flex w-64 shrink-0 flex-col gap-2 border-r border-zinc-200 p-3 dark:border-zinc-800">
         <button
           type="button"
-          onClick={() => void startConversation()}
+          onClick={openDraft}
           disabled={sending}
           className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
         >
@@ -208,11 +229,7 @@ export function Chat() {
 
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto p-4" aria-live="polite">
-          {selected === null && pendingText === null ? (
-            <p className="text-sm text-zinc-500">
-              Start a new conversation or type a message below.
-            </p>
-          ) : (
+          {(selected !== null || pendingText !== null) && (
             <ol className="mx-auto flex max-w-3xl flex-col gap-3">
               {selected?.messages.map((message) => {
                 const used = memoriesUsed[message.id];
@@ -223,15 +240,15 @@ export function Chat() {
                       message.role === "user" ? "self-end" : "self-start"
                     }`}
                   >
-                    <div
-                      className={`whitespace-pre-wrap rounded-lg px-3 py-2 text-sm ${
-                        message.role === "user"
-                          ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                          : "bg-zinc-100 dark:bg-zinc-900"
-                      }`}
-                    >
-                      {message.content}
-                    </div>
+                    {message.role === "user" ? (
+                      <div className="whitespace-pre-wrap rounded-lg bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">
+                        {message.content}
+                      </div>
+                    ) : (
+                      <div className="min-w-0 rounded-lg bg-zinc-100 px-3 py-2 text-sm dark:bg-zinc-900">
+                        <MessageMarkdown content={message.content} />
+                      </div>
+                    )}
                     {message.role === "assistant" && used && <MemoriesUsed memories={used} />}
                   </li>
                 );
@@ -269,8 +286,9 @@ export function Chat() {
           </label>
           <textarea
             id="message"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            ref={messageBox}
+            value={messageText}
+            onChange={(event) => setMessageText(event.target.value)}
             onKeyDown={onKeyDown}
             maxLength={MAX_MESSAGE_LENGTH}
             rows={2}
@@ -280,7 +298,7 @@ export function Chat() {
           />
           <button
             type="submit"
-            disabled={sending || draft.trim().length === 0}
+            disabled={sending || !loaded || messageText.trim().length === 0}
             className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
           >
             {sending ? "Sending..." : "Send"}

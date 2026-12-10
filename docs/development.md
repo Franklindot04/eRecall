@@ -82,7 +82,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. Type a message and press Enter or Send. When a reply used stored memories, a muted line under it says how many and expands to list them. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
+Open http://127.0.0.1:3000. The left side lists conversations and has a "New conversation" button. "New conversation" opens a draft that is kept only in the page; it is saved, and added to the list, when its first message is sent. Type a message and press Enter or Send. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a muted line under it says how many and expands to list them. The header shows `Backend: ok` when the backend is running and `Backend: unreachable` when it is not.
 
 ### Choosing a provider
 
@@ -138,6 +138,20 @@ uv run python -m app.embeddings.reindex
 3. `--batch-size` sets how many memories go in one embedding request. The default is 100.
 
 It prints counts only. It is also how memories move to another vector store later: add the store, switch `ERECALL_VECTOR_STORE`, and run it.
+
+### Removing empty conversations
+
+Before drafts, every click on "New conversation" saved an empty conversation. To clear those out of your local database, from `backend/`:
+
+```bash
+uv run python -m app.maintenance.remove_empty_conversations --dry-run
+uv run python -m app.maintenance.remove_empty_conversations
+```
+
+1. `--dry-run` prints how many of the local user's conversations have no messages and deletes nothing.
+2. Without it, those conversations are deleted and the count is printed. Conversations with messages are kept.
+
+It is for local use only.
 
 ### Environment variables
 
