@@ -17,6 +17,9 @@ Thumbs.db
 *.log
 logs/
 
+# Evaluation reports
+backend/evals/reports/
+
 # Python
 __pycache__/
 *.py[cod]

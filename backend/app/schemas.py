@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, model_validator
 
 from app.db.models import MAX_MEMORY_LENGTH
 
@@ -77,6 +77,7 @@ class MemoryUsed(BaseModel):
     id: uuid.UUID
     type: Literal["fact", "preference", "event", "goal"]
     content: str
+    applies_to_every_reply: bool
 
 
 class MessageExchange(BaseModel):
@@ -96,6 +97,7 @@ class MemoryRead(BaseModel):
     confidence: float
     status: MemoryStatusName
     edited: bool
+    applies_to_every_reply: bool
     created_at: datetime
     updated_at: datetime
     source_message_id: uuid.UUID
@@ -111,12 +113,13 @@ class MemoryUpdate(BaseModel):
     content: MemoryText | None = None
     type: MemoryTypeName | None = None
     status: MemoryStatusName | None = None
+    applies_to_every_reply: StrictBool | None = None
 
     @model_validator(mode="after")
     def at_least_one_field(self) -> MemoryUpdate:
         """Reject an empty body and explicit nulls."""
         if not self.model_fields_set:
-            raise ValueError("Send content, type or status.")
+            raise ValueError("Send content, type, status or applies_to_every_reply.")
         for name in self.model_fields_set:
             if getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null.")
@@ -132,6 +135,7 @@ class MemoryExportItem(BaseModel):
     confidence: float
     status: MemoryStatusName
     edited: bool
+    applies_to_every_reply: bool
     created_at: datetime
     updated_at: datetime
     source_message_id: uuid.UUID

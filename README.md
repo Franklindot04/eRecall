@@ -20,7 +20,9 @@ Stage 4: Memory extraction and storage is done. It pulls facts, preferences, eve
 
 Stage 5: Memory retrieval is done. Each stored memory is embedded and its vector kept in PostgreSQL with pgvector, behind a vector store interface. Before each reply, the memories closest in meaning to the new message are sent to the chat provider, and the chat page shows which ones were used.
 
-Stage 6: Memory controls and upkeep is in progress. A Memories page lists memories by status and lets you edit, archive, restore, delete and export them. Deleting a conversation deletes its memories. New memories that repeat a stored one are skipped, memories that update one archive it, and event memories expire after a set number of days.
+Stage 6: Memory controls and upkeep is done. A Memories page lists memories by status and lets you edit, archive, restore, delete and export them. Deleting a conversation deletes its memories. New memories that repeat a stored one are skipped, memories that update one archive it, and event memories expire after a set number of days.
+
+Stage 7: Evaluation and observability is in progress. Evaluation suites measure memory extraction, retrieval and reconciliation on made-up data, and CI fails when the fake-provider scores drop. The backend writes JSON log lines and can send traces and metrics with OpenTelemetry to a local Grafana container. Telemetry and logs never hold message or memory text.
 
 There is no deployed service yet.
 
@@ -78,7 +80,7 @@ The backend, frontend, PostgreSQL with pgvector, Docker (for the local database)
 |-- frontend/           Next.js client application
 |-- shared/             Shared contracts and schemas (planned)
 |-- tests/              Cross-project and integration tests (planned)
-|-- infrastructure/     Database setup files; deployment files later
+|-- infrastructure/     Database setup files and the local Grafana dashboard; deployment files later
 |-- docs/               Architecture, development notes, roadmap and ADRs
 |-- .github/            CI workflow, issue and pull request templates
 |-- compose.yaml        Local PostgreSQL database with pgvector

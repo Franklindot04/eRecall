@@ -55,15 +55,22 @@ class Settings(BaseSettings):
     vector_store: str = "pgvector"
     embedding_model: str | None = None
     retrieval_limit: Annotated[int, Field(ge=1, le=50)] = 5
-    # Embedding models give loosely related texts low cosine similarity, so 0.15 keeps
-    # related memories while still dropping unrelated ones.
-    retrieval_min_similarity: Annotated[float, Field(ge=-1, le=1)] = 0.15
+    # Most memories marked "applies to every reply" sent with each reply, newest first.
+    every_reply_limit: Annotated[int, Field(ge=0, le=50)] = 5
+    # On the retrieval evaluation with a real embedding model, expected memories scored from
+    # about 0.23 up and most unrelated ones below 0.20, so 0.20 keeps the first and drops the rest.
+    retrieval_min_similarity: Annotated[float, Field(ge=-1, le=1)] = 0.20
     # A new memory is compared with the user's active memories at or above this
     # similarity to decide whether to keep it, skip it or let it replace them.
     memory_reconcile_min_similarity: Annotated[float, Field(ge=-1, le=1)] = 0.6
     # Event memories not changed for this many days are archived by the
     # archive_stale_memories command. Other types never expire.
     event_memory_days: Annotated[int, Field(ge=1)] = 90
+
+    # Traces and metrics are sent with OpenTelemetry only when this is true.
+    otel_enabled: bool = False
+    # Base URL of an OTLP HTTP receiver. /v1/traces and /v1/metrics are added to it.
+    otel_endpoint: str = "http://127.0.0.1:4318"
 
     @field_validator("cors_origins", mode="before")
     @classmethod

@@ -306,7 +306,7 @@ async def test_a_failing_reconciler_keeps_the_memory(
             "The user likes green tea.",
         ]
         assert len(reconciler.calls) == 1
-        messages = [r.getMessage() for r in caplog.records]
+        messages = [r.getMessage() for r in caplog.records if r.name == "app.memory.service"]
         assert len(messages) == 1
         assert messages[0].startswith("Memory reconciliation failed for message ")
         assert messages[0].endswith(" (RuntimeError)")

@@ -4,12 +4,13 @@ import json
 import logging
 import re
 from collections.abc import Sequence
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from app.db.models import MAX_MEMORY_LENGTH
 from app.memory.base import MemoryCandidate
+from app.observability.metrics import extraction_failures
 from app.providers import ChatMessage, ChatProvider, ProviderError
 
 logger = logging.getLogger(__name__)
@@ -43,8 +44,13 @@ important events in their life, and their goals.
 6. When the user says something about them has ended or changed, write the new \
 situation as a memory, for example "The user has stopped learning Rust." or \
 "The user now lives in Berlin."
-7. Return at most {MAX_MEMORIES_PER_MESSAGE} items.
-8. If there is nothing worth keeping, reply with {{"memories": []}}."""
+7. Add "every_reply": true only to a preference about how the user wants replies: \
+their length, tone, format or language, or things to leave out of replies. Leave it \
+out, or set it to false, for everything else. For example, "Please keep your answers \
+short." gives {{"type": "preference", "content": "The user wants short answers.", \
+"confidence": 0.9, "every_reply": true}}.
+8. Return at most {MAX_MEMORIES_PER_MESSAGE} items.
+9. If there is nothing worth keeping, reply with {{"memories": []}}."""
 
 _FENCE = re.compile(r"^```[\w-]*\s*\n?(?P<body>.*?)\n?\s*```$", re.DOTALL)
 
@@ -61,6 +67,8 @@ class _MemoryItem(BaseModel):
     type: Literal["fact", "preference", "event", "goal"]
     content: ContentText
     confidence: Annotated[float, Field(ge=0, le=1, strict=True)]
+    # Anything but JSON true, including a missing value, counts as false.
+    every_reply: Any = False
 
 
 def _format_prompt(message: str, recent: Sequence[ChatMessage]) -> str:
@@ -76,6 +84,15 @@ def strip_code_fence(text: str) -> str:
     if fenced is not None:
         return fenced.group("body").strip()
     return text
+
+
+def _has_memory_list(text: str) -> bool:
+    """True when the reply is a JSON object with a "memories" list."""
+    try:
+        body = json.loads(strip_code_fence(text))
+    except ValueError:
+        return False
+    return isinstance(body, dict) and isinstance(body.get("memories"), list)
 
 
 def parse_memories(text: str, limit: int = MAX_MEMORIES_PER_MESSAGE) -> list[MemoryCandidate]:
@@ -95,7 +112,9 @@ def parse_memories(text: str, limit: int = MAX_MEMORIES_PER_MESSAGE) -> list[Mem
             item = _MemoryItem.model_validate(raw)
         except ValidationError:
             continue
-        candidate = MemoryCandidate(item.type, item.content, item.confidence)
+        candidate = MemoryCandidate(
+            item.type, item.content, item.confidence, every_reply=item.every_reply is True
+        )
         if candidate not in candidates:
             candidates.append(candidate)
         if len(candidates) >= limit:
@@ -107,7 +126,7 @@ class LanguageModelMemoryExtractor:
     """Sends the new user message and some recent context to the chat provider.
 
     Never raises for a provider failure or a reply it cannot read: it returns
-    no memories instead.
+    no memories instead, and counts the failure.
     """
 
     def __init__(
@@ -130,6 +149,11 @@ class LanguageModelMemoryExtractor:
         try:
             reply = await self._provider.reply(request)
         except ProviderError as error:
+            extraction_failures.add(1, {"reason": "provider_error"})
             logger.warning("Memory extraction request failed (%s)", type(error).__name__)
+            return []
+        if not _has_memory_list(reply.content):
+            extraction_failures.add(1, {"reason": "unreadable_reply"})
+            logger.warning("Memory extraction reply could not be read")
             return []
         return parse_memories(reply.content, self._max_items)

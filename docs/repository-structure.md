@@ -34,7 +34,7 @@ Cross-project tests, integration tests and fixtures that do not belong to one ru
 
 ### 5. `infrastructure/`
 
-Container, deployment and observability files. It holds the PostgreSQL init script used by `compose.yaml`. Hosting is chosen in Stage 8. See [infrastructure/README.md](../infrastructure/README.md).
+Container, deployment and observability files. It holds the PostgreSQL init script used by `compose.yaml`, and the Grafana dashboard and provisioning file used by its `observability` profile. Hosting is chosen in Stage 8. See [infrastructure/README.md](../infrastructure/README.md).
 
 ### 6. `docs/`
 

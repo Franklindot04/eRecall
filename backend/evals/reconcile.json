@@ -1,0 +1,113 @@
+{
+  "description": "Each case has the user's active memories, a new user message, the candidate found in it, and the expected decision: keep, skip, or replace with the names of the memories it replaces.",
+  "cases": [
+    {
+      "name": "stops-one-language-learns-another",
+      "existing": [{"name": "spanish", "type": "goal", "content": "The user is learning Spanish."}],
+      "message": "I stopped learning Spanish and I'm learning Portuguese now.",
+      "candidate": {"type": "goal", "content": "The user is learning Portuguese."},
+      "expected": {"decision": "replace", "replace": ["spanish"]}
+    },
+    {
+      "name": "stops-an-activity",
+      "existing": [{"name": "cello", "type": "goal", "content": "The user is learning the cello."}],
+      "message": "I've stopped learning the cello.",
+      "candidate": {"type": "fact", "content": "The user has stopped learning the cello."},
+      "expected": {"decision": "replace", "replace": ["cello"]}
+    },
+    {
+      "name": "near-duplicate-punctuation",
+      "existing": [{"name": "tea", "type": "preference", "content": "The user likes green tea."}],
+      "message": "I like green tea!",
+      "candidate": {"type": "preference", "content": "The user likes green tea!"},
+      "expected": {"decision": "skip", "replace": []}
+    },
+    {
+      "name": "near-duplicate-reworded",
+      "existing": [{"name": "tea", "type": "preference", "content": "The user likes green tea."}],
+      "message": "I really enjoy drinking green tea.",
+      "candidate": {"type": "preference", "content": "The user enjoys drinking green tea."},
+      "expected": {"decision": "skip", "replace": []}
+    },
+    {
+      "name": "exact-duplicate-other-case",
+      "existing": [{"name": "name", "type": "fact", "content": "The user's name is Tobi."}],
+      "message": "My name is Tobi.",
+      "candidate": {"type": "fact", "content": "the user's name is tobi."},
+      "expected": {"decision": "skip", "replace": []}
+    },
+    {
+      "name": "unrelated-new-fact",
+      "existing": [
+        {"name": "tea", "type": "preference", "content": "The user likes green tea."},
+        {"name": "cello", "type": "goal", "content": "The user is learning the cello."}
+      ],
+      "message": "I have a dog named Pepper.",
+      "candidate": {"type": "fact", "content": "The user has a dog named Pepper."},
+      "expected": {"decision": "keep", "replace": []}
+    },
+    {
+      "name": "changed-home-city",
+      "existing": [{"name": "lisbon", "type": "fact", "content": "The user lives in Lisbon."}],
+      "message": "I moved to Porto last month.",
+      "candidate": {"type": "fact", "content": "The user lives in Porto."},
+      "expected": {"decision": "replace", "replace": ["lisbon"]}
+    },
+    {
+      "name": "no-longer-likes-coffee",
+      "existing": [{"name": "coffee", "type": "preference", "content": "The user likes coffee."}],
+      "message": "I no longer like coffee.",
+      "candidate": {"type": "preference", "content": "The user does not like coffee anymore."},
+      "expected": {"decision": "replace", "replace": ["coffee"]}
+    },
+    {
+      "name": "new-job",
+      "existing": [{"name": "teacher", "type": "fact", "content": "The user works as a teacher."}],
+      "message": "I started a new job as a nurse.",
+      "candidate": {"type": "fact", "content": "The user works as a nurse."},
+      "expected": {"decision": "replace", "replace": ["teacher"]}
+    },
+    {
+      "name": "related-but-both-true",
+      "existing": [{"name": "green", "type": "preference", "content": "The user likes green tea."}],
+      "message": "I also like jasmine tea.",
+      "candidate": {"type": "preference", "content": "The user likes jasmine tea."},
+      "expected": {"decision": "keep", "replace": []}
+    },
+    {
+      "name": "second-pet",
+      "existing": [{"name": "dog", "type": "fact", "content": "The user has a dog named Pepper."}],
+      "message": "We just adopted a cat named Miso.",
+      "candidate": {"type": "fact", "content": "The user has a cat named Miso."},
+      "expected": {"decision": "keep", "replace": []}
+    },
+    {
+      "name": "goal-reached-quit-smoking",
+      "existing": [{"name": "quit-goal", "type": "goal", "content": "The user wants to quit smoking."}],
+      "message": "I quit smoking for good last month!",
+      "candidate": {"type": "fact", "content": "The user has quit smoking."},
+      "expected": {"decision": "replace", "replace": ["quit-goal"]}
+    },
+    {
+      "name": "ending-phrase-about-something-else",
+      "existing": [{"name": "spicy", "type": "preference", "content": "The user likes spicy food."}],
+      "message": "I don't play tennis anymore.",
+      "candidate": {"type": "fact", "content": "The user has stopped playing tennis."},
+      "expected": {"decision": "keep", "replace": []}
+    },
+    {
+      "name": "changed-favourite-colour",
+      "existing": [{"name": "blue", "type": "preference", "content": "The user's favourite colour is blue."}],
+      "message": "My favourite colour is green these days.",
+      "candidate": {"type": "preference", "content": "The user's favourite colour is green."},
+      "expected": {"decision": "replace", "replace": ["blue"]}
+    },
+    {
+      "name": "goal-reached-marathon",
+      "existing": [{"name": "marathon-goal", "type": "goal", "content": "The user wants to run a marathon."}],
+      "message": "I finished my first marathon on Sunday!",
+      "candidate": {"type": "event", "content": "The user finished their first marathon."},
+      "expected": {"decision": "replace", "replace": ["marathon-goal"]}
+    }
+  ]
+}

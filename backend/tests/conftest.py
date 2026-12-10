@@ -45,7 +45,7 @@ def migrated_database(test_database_url: str) -> Iterator[None]:
 
 @pytest.fixture
 def test_settings(test_database_url: str) -> Settings:
-    return Settings(database_url=test_database_url, llm_provider="fake")
+    return Settings(database_url=test_database_url, llm_provider="fake", otel_enabled=False)
 
 
 def build_app(settings: Settings, provider: ChatProvider | None = None) -> FastAPI:

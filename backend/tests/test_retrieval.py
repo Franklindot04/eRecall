@@ -186,7 +186,9 @@ async def test_earlier_memory_is_sent_as_a_system_message(
         exchange = await _send(client, second, "What drink do I like?")
         stored = (await client.get(f"/conversations/{second}")).json()
 
-    assert exchange["memories_used"] == [{"id": memory["id"], "type": "preference", "content": TEA}]
+    assert exchange["memories_used"] == [
+        {"id": memory["id"], "type": "preference", "content": TEA, "applies_to_every_reply": False}
+    ]
     sent = provider.requests[-1]
     assert sent == [
         draft_system_message(),
@@ -310,8 +312,8 @@ async def test_retrieval_failure_only_empties_memories_used(
         await working.state.engine.dispose()
 
 
-def test_retrieval_min_similarity_defaults_to_0_15(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_retrieval_min_similarity_defaults_to_0_20(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ERECALL_RETRIEVAL_MIN_SIMILARITY", raising=False)
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
 
-    assert settings.retrieval_min_similarity == 0.15
+    assert settings.retrieval_min_similarity == 0.20

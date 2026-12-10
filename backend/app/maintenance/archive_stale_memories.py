@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import get_settings
 from app.db.models import Memory, MemoryStatus, MemoryType
 from app.db.session import create_engine, create_session_factory
+from app.observability import setup_logging
 from app.vectors import VectorStore, build_vector_store
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ def main() -> None:
         help="print how many would be archived without archiving them",
     )
     args = parser.parse_args()
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    setup_logging(logging.WARNING)
     print(asyncio.run(_main(args.dry_run)))
 
 

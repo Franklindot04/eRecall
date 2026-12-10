@@ -150,6 +150,11 @@ class Memory(Base):
         String(16), default=MemoryStatus.ACTIVE.value, server_default=MemoryStatus.ACTIVE.value
     )
     edited: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # A preference about how the user wants replies, sent with every reply
+    # whether or not it is similar to the new message.
+    applies_to_every_reply: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, server_default=func.now()
     )

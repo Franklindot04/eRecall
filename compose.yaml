@@ -18,5 +18,19 @@ services:
       timeout: 5s
       retries: 10
 
+  # Traces, metrics and dashboards for local work. Started only with
+  # docker compose --profile observability up -d
+  observability:
+    image: grafana/otel-lgtm:0.42.0
+    profiles: ["observability"]
+    ports:
+      # Grafana. The frontend uses 3000, so Grafana is on 3001.
+      - "127.0.0.1:3001:3000"
+      # OTLP over HTTP, for ERECALL_OTEL_ENDPOINT.
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./infrastructure/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/erecall.yaml:ro
+      - ./infrastructure/grafana/dashboards:/otel-lgtm/erecall-dashboards:ro
+
 volumes:
   erecall-db-data:

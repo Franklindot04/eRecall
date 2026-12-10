@@ -14,6 +14,7 @@ import {
   listConversations,
   sendMessage,
 } from "@/lib/api";
+import { EveryReplyMark } from "@/components/every-reply-mark";
 import { MessageMarkdown } from "@/components/message-markdown";
 
 const MAX_MESSAGE_LENGTH = 8000;
@@ -36,7 +37,15 @@ function MemoriesUsed({ memories }: { memories: MemoryUsed[] }) {
       <summary className="cursor-pointer select-none">{label}</summary>
       <ol className="mt-1 list-decimal pl-5">
         {memories.map((memory) => (
-          <li key={memory.id}>{memory.content}</li>
+          <li key={memory.id}>
+            {memory.content}
+            {memory.applies_to_every_reply && (
+              <>
+                {" "}
+                <EveryReplyMark />
+              </>
+            )}
+          </li>
         ))}
       </ol>
     </details>

@@ -1,6 +1,7 @@
 """Routes for conversations and their messages."""
 
 import logging
+import time
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
@@ -20,7 +21,12 @@ from app.dependencies import (
     SettingsDep,
     VectorStoreDep,
 )
-from app.memory import extract_memories_for_message, memory_system_message, retrieve_memories
+from app.memory import (
+    extract_memories_for_message,
+    memory_system_message,
+    retrieve_memories,
+)
+from app.observability.metrics import memories_used, replies_sent, reply_duration, tracer
 from app.providers import ChatMessage, ProviderError
 from app.schemas import (
     MAX_TITLE_LENGTH,
@@ -158,63 +164,83 @@ async def send_message(
     stored, memory extraction for the user message is scheduled to run after the
     response is sent, with its own database session. The response never waits
     for it.
+
+    The work runs inside a "chat.reply" span that records the number of
+    messages and memories sent, the model and the status code. A sent reply is
+    counted, with its duration and the number of memories used.
     """
     conversation = await _load_conversation(session, conversation_id, user_id)
+    with tracer.start_as_current_span(
+        "chat.reply", record_exception=False, set_status_on_exception=False
+    ) as span:
+        started = time.perf_counter()
+        user_message = Message(
+            conversation_id=conversation.id, role=MessageRole.USER.value, content=body.content
+        )
+        session.add(user_message)
+        if conversation.title is None:
+            conversation.title = body.content[:MAX_TITLE_LENGTH]
+        conversation.messages.append(user_message)
+        await session.commit()
 
-    user_message = Message(
-        conversation_id=conversation.id, role=MessageRole.USER.value, content=body.content
-    )
-    session.add(user_message)
-    if conversation.title is None:
-        conversation.title = body.content[:MAX_TITLE_LENGTH]
-    conversation.messages.append(user_message)
-    await session.commit()
-
-    memories = await retrieve_memories(
-        session,
-        embedder,
-        vector_store,
-        user_id,
-        body.content,
-        limit=settings.retrieval_limit,
-        min_similarity=settings.retrieval_min_similarity,
-    )
-    history = [draft_system_message()]
-    if memories:
-        history.append(memory_system_message(memories))
-    history += [
-        ChatMessage(role="user" if m.role == MessageRole.USER else "assistant", content=m.content)
-        for m in conversation.messages
-    ]
-    try:
-        reply = await provider.reply(history)
-    except ProviderError as error:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)) from None
-
-    assistant_message = Message(
-        conversation_id=conversation.id,
-        role=MessageRole.ASSISTANT.value,
-        content=reply.content,
-        model_name=reply.model,
-    )
-    session.add(assistant_message)
-    conversation.messages.append(assistant_message)
-    await session.commit()
-
-    if extractor is not None:
-        background_tasks.add_task(
-            extract_memories_for_message,
-            request.app.state.session_factory,
-            extractor,
-            user_message.id,
+        memories = await retrieve_memories(
+            session,
             embedder,
             vector_store,
-            reconciler,
-            settings.memory_reconcile_min_similarity,
+            user_id,
+            body.content,
+            limit=settings.retrieval_limit,
+            min_similarity=settings.retrieval_min_similarity,
+            every_reply_limit=settings.every_reply_limit,
         )
+        history = [draft_system_message()]
+        if memories:
+            history.append(memory_system_message(memories))
+        history += [
+            ChatMessage(
+                role="user" if m.role == MessageRole.USER else "assistant", content=m.content
+            )
+            for m in conversation.messages
+        ]
+        span.set_attribute("erecall.messages", len(history))
+        span.set_attribute("erecall.memories_used", len(memories))
+        try:
+            reply = await provider.reply(history)
+        except ProviderError as error:
+            span.set_attribute("http.response.status_code", status.HTTP_502_BAD_GATEWAY)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)
+            ) from None
 
-    return MessageExchange(
-        user_message=MessageRead.model_validate(user_message),
-        assistant_message=MessageRead.model_validate(assistant_message),
-        memories_used=[MemoryUsed.model_validate(memory) for memory in memories],
-    )
+        assistant_message = Message(
+            conversation_id=conversation.id,
+            role=MessageRole.ASSISTANT.value,
+            content=reply.content,
+            model_name=reply.model,
+        )
+        session.add(assistant_message)
+        conversation.messages.append(assistant_message)
+        await session.commit()
+
+        if extractor is not None:
+            background_tasks.add_task(
+                extract_memories_for_message,
+                request.app.state.session_factory,
+                extractor,
+                user_message.id,
+                embedder,
+                vector_store,
+                reconciler,
+                settings.memory_reconcile_min_similarity,
+            )
+
+        span.set_attribute("http.response.status_code", status.HTTP_201_CREATED)
+        span.set_attribute("gen_ai.response.model", reply.model)
+        replies_sent.add(1)
+        reply_duration.record(time.perf_counter() - started)
+        memories_used.record(len(memories))
+        return MessageExchange(
+            user_message=MessageRead.model_validate(user_message),
+            assistant_message=MessageRead.model_validate(assistant_message),
+            memories_used=[MemoryUsed.model_validate(memory) for memory in memories],
+        )

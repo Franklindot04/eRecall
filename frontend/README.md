@@ -12,13 +12,16 @@ Each conversation in the list has a Delete button. It asks for confirmation in p
 
 ## Memories page
 
-`/memories` lists the stored memories, newest first, with their type, text, an "Edited" mark when you changed one, and the conversation they came from as a link back to it in the chat.
+`/memories` lists the stored memories, newest first, with their type, text, an "Edited" mark when you changed one, an "Every reply" mark when it is used in every reply, and the conversation they came from as a link back to it in the chat.
 
 1. Active, Archived and All filter the list.
 2. Edit changes the text and type in place. Escape or Cancel leaves without saving.
 3. Archive and Restore move a memory between active and archived. Archived memories are not used in replies.
 4. Delete asks for confirmation in place, with a second "Delete" and a "Cancel".
 5. Export downloads every memory as `erecall-memories.json`.
+6. "Use in every reply" is a switch on each memory. When it is on, the memory is sent with every reply, whatever the message is about, and shows the "Every reply" mark. The backend turns it on by itself for preferences about how you want replies, such as "I prefer short answers". Screen readers hear it as a switch, on or off, with the memory's text.
+
+In the chat, "Used N memories" under a reply lists each memory sent, with the "Every reply" mark on the ones sent because of the switch.
 
 No browser dialogs are used. Changes are announced to screen readers, and every control has a clear label.
 
@@ -36,7 +39,8 @@ No browser dialogs are used. Changes are announced to screen readers, and every 
 1. `src/app/`: the App Router layout, the chat home page, the Memories page in `memories/` and global styles.
 2. `src/components/chat.tsx`: the conversation list with delete, the draft, messages and message box.
 3. `src/components/memory-list.tsx`: the Memories page list, filters, edit, archive, delete and export.
-4. `src/components/site-header.tsx`: the header with the Chat and Memories links.
+4. `src/components/every-reply-mark.tsx`: the "Every reply" mark shared by the Memories page and the chat.
+5. `src/components/site-header.tsx`: the header with the Chat and Memories links.
 5. `src/components/message-markdown.tsx`: renders a reply as Markdown, with draft cards and code blocks.
 6. `src/components/copy-button.tsx`: the Copy button used by draft cards and code blocks.
 7. `src/components/backend-status.tsx`: shows `Backend: ok` or `Backend: unreachable`.

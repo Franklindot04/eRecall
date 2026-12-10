@@ -16,6 +16,7 @@ import {
   listMemories,
   updateMemory,
 } from "@/lib/api";
+import { EveryReplyMark } from "@/components/every-reply-mark";
 
 const filters: { value: MemoryFilter; label: string }[] = [
   { value: "active", label: "Active" },
@@ -189,6 +190,7 @@ function MemoryItem({ memory, busy, onChange, onDelete }: MemoryItemProps) {
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
           {typeLabels[memory.type]}
         </span>
+        {memory.applies_to_every_reply && <EveryReplyMark />}
         {memory.edited && (
           <span className="rounded-full border border-zinc-300 px-2 py-0.5 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
             Edited
@@ -267,6 +269,38 @@ function MemoryItem({ memory, busy, onChange, onDelete }: MemoryItemProps) {
           </button>
           <button
             type="button"
+            role="switch"
+            aria-checked={memory.applies_to_every_reply}
+            // aria-disabled instead of disabled, so the switch keeps keyboard
+            // focus while the change is saved and can be toggled again.
+            aria-disabled={busy}
+            onClick={() => {
+              if (busy) {
+                return;
+              }
+              void onChange(
+                memory,
+                { applies_to_every_reply: !memory.applies_to_every_reply },
+                memory.applies_to_every_reply
+                  ? "Memory no longer used in every reply."
+                  : "Memory used in every reply.",
+              );
+            }}
+            aria-label={`Use in every reply: ${memory.content}`}
+            className={`${quietButton} inline-flex items-center gap-2 aria-disabled:opacity-50`}
+          >
+            <span
+              aria-hidden="true"
+              className={`inline-block h-3 w-3 rounded-full border ${
+                memory.applies_to_every_reply
+                  ? "border-sky-600 bg-sky-600 dark:border-sky-400 dark:bg-sky-400"
+                  : "border-zinc-400"
+              }`}
+            />
+            Use in every reply
+          </button>
+          <button
+            type="button"
             ref={deleteButton}
             onClick={() => setMode("confirm-delete")}
             disabled={busy}
@@ -298,6 +332,7 @@ export function MemoryList() {
         if (active) {
           setMemories(items);
           setError(null);
+          setNotice("");
         }
       })
       .catch((caught: unknown) => {
@@ -317,6 +352,7 @@ export function MemoryList() {
 
   function choose(next: MemoryFilter) {
     if (next !== filter) {
+      setNotice("");
       setLoaded(false);
       setFilter(next);
     }

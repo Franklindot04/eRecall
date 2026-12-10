@@ -16,6 +16,9 @@ class MemoryCandidate:
     type: MemoryKind
     content: str
     confidence: float
+    # True for a preference about how the user wants replies: length, tone,
+    # format, language or things to avoid. Such memories go with every reply.
+    every_reply: bool = False
 
 
 class MemoryExtractor(Protocol):
