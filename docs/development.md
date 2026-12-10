@@ -11,6 +11,7 @@ eRecall runs as three local pieces, all on 127.0.0.1:
 | PostgreSQL database | `compose.yaml` | 127.0.0.1:5432 |
 | Backend API | `backend/` | http://127.0.0.1:8000 |
 | Frontend | `frontend/` | http://127.0.0.1:3000 |
+| Grafana, optional | `compose.yaml`, `observability` profile | http://127.0.0.1:3001 |
 
 ### Requirements
 
@@ -56,7 +57,7 @@ uv sync
 uv run alembic upgrade head
 ```
 
-The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table. The third creates the `vector` extension and the `memory_embeddings` table. The fourth adds `memories.edited`, which is true once you change a memory's text or type.
+The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table. The third creates the `vector` extension and the `memory_embeddings` table. The fourth adds `memories.edited`, which is true once you change a memory's text or type. The fifth adds `memories.applies_to_every_reply`, false by default, for memories sent with every reply.
 
 If you already had memories before the third migration, give them vectors once:
 
@@ -110,7 +111,7 @@ curl -s -X POST http://127.0.0.1:8000/conversations/<conversation id>/messages -
 curl -s http://127.0.0.1:8000/memories
 ```
 
-`GET /memories` lists the active memories, newest first, each with its type, content, confidence, status, `edited`, `created_at`, `updated_at`, `source_message_id`, `conversation_id` and `conversation_title`. Add `?status=archived` or `?status=all` to see archived memories, and `?conversation_id=<conversation id>` to see one conversation's memories. You can also open http://127.0.0.1:8000/docs and call the endpoints from there, or open the Memories page in the frontend. See [Memory controls](#memory-controls).
+`GET /memories` lists the active memories, newest first, each with its type, content, confidence, status, `edited`, `applies_to_every_reply`, `created_at`, `updated_at`, `source_message_id`, `conversation_id` and `conversation_title`. Add `?status=archived` or `?status=all` to see archived memories, and `?conversation_id=<conversation id>` to see one conversation's memories. You can also open http://127.0.0.1:8000/docs and call the endpoints from there, or open the Memories page in the frontend. See [Memory controls](#memory-controls).
 
 ### Memory retrieval
 
@@ -118,11 +119,13 @@ Each stored memory is turned into a vector of 1536 numbers by an embedding provi
 
 1. The embedding provider follows `ERECALL_LLM_PROVIDER`. With `fake`, `FakeEmbeddingProvider` hashes the words of each text into a vector with no network call, so texts that share words come out as similar. With `compatible`, `CompatibleEmbeddingProvider` sends texts to `{ERECALL_LLM_BASE_URL}/embeddings` with the same key and the model in `ERECALL_EMBEDDING_MODEL`. The backend will not start without that model.
 2. The vector store is chosen by `ERECALL_VECTOR_STORE`. Only `pgvector` is supported: vectors live in the `memory_embeddings` table in the same PostgreSQL database. Qdrant is planned as the next store, tracked in issue #13. See [ADR 0008](adr/0008-start-with-pgvector-behind-a-vector-store-interface.md).
-3. At most `ERECALL_RETRIEVAL_LIMIT` memories are used, each with a cosine similarity of at least `ERECALL_RETRIEVAL_MIN_SIMILARITY`. Archived memories and memories without a vector are never used.
+3. At most `ERECALL_RETRIEVAL_LIMIT` memories are used, each with a cosine similarity of at least `ERECALL_RETRIEVAL_MIN_SIMILARITY`. Archived memories are never used.
 4. New memories are embedded right after extraction stores them. If that fails, the memory is kept without a vector.
 5. If embedding or search fails while answering, the reply goes ahead without memories.
 
-The response of `POST /conversations/{id}/messages` lists the memories that were sent in `memories_used`. Under such a reply, the chat page shows "Used 1 memory" or "Used N memories", which expands to list them. Try it with the fake provider: send "Remember that I like green tea" in one conversation, then "What drink do I like?" in a new one.
+Before the similarity search, the user's active memories with `applies_to_every_reply` true are added, newest first, at most `ERECALL_EVERY_REPLY_LIMIT` (default 5). They are preferences about how you want replies, such as "The user prefers short answers.", which share no meaning with most messages, so similarity alone would not find them. They come first in the system message, are not repeated by the search, and are sent even when embedding fails. Extraction sets the flag on such preferences: with `fake`, on preferences about answers or replies, such as "I prefer short answers", "Answer in Portuguese" or "Reply without emojis"; with `compatible`, when the model marks the item `"every_reply": true`. A memory that replaces a flagged one keeps the flag. See [ADR 0012](adr/0012-send-reply-preferences-with-every-reply.md).
+
+The response of `POST /conversations/{id}/messages` lists the memories that were sent in `memories_used`, each with `applies_to_every_reply`. Under such a reply, the chat page shows "Used 1 memory" or "Used N memories", which expands to list them. Try it with the fake provider: send "Remember that I like green tea" in one conversation, then "What drink do I like?" in a new one. Then send "I prefer short answers" and ask anything in a new conversation: the list shows the preference with an "Every reply" mark.
 
 ### Memory upkeep
 
@@ -137,13 +140,13 @@ With the fake provider, send "I like green tea" and then "I like the green tea":
 
 ### Memory controls
 
-The Memories page at http://127.0.0.1:3000/memories, linked from "Memories" in the header, lists memories with their type, text and the conversation they came from. The conversation title links back to it in the chat. Memories you changed show an "Edited" mark. Use Active, Archived and All to filter. Each memory can be edited in place (text and type), archived or restored, and deleted after a second confirming "Delete". "Export" downloads every memory as `erecall-memories.json`.
+The Memories page at http://127.0.0.1:3000/memories, linked from "Memories" in the header, lists memories with their type, text and the conversation they came from. The conversation title links back to it in the chat. Memories you changed show an "Edited" mark. The "Use in every reply" switch on each memory sends it with every reply and shows an "Every reply" mark; it is not counted as an edit. Use Active, Archived and All to filter. Each memory can be edited in place (text and type), archived or restored, and deleted after a second confirming "Delete". "Export" downloads every memory as `erecall-memories.json`.
 
 The endpoints behind it:
 
-1. `PATCH /memories/{id}` with any of `content`, `type` and `status`. A new text is embedded again. A change to text or type sets `edited` to true and confidence to 1.0.
+1. `PATCH /memories/{id}` with any of `content`, `type`, `status` and `applies_to_every_reply`. A new text is embedded again. A change to text or type sets `edited` to true and confidence to 1.0.
 2. `DELETE /memories/{id}` deletes the memory and its vector.
-3. `GET /memories/export` returns every memory, active and archived, with its source message text and conversation, as a JSON file. Vectors are never included.
+3. `GET /memories/export` returns every memory, active and archived, with `applies_to_every_reply`, its source message text and conversation, as a JSON file. Vectors are never included.
 4. `DELETE /conversations/{id}` deletes a conversation with its messages, memories and vectors.
 
 Unknown ids, and ids that belong to another user, return 404.
@@ -200,6 +203,62 @@ uv run python -m app.maintenance.remove_empty_conversations
 
 It is for local use only.
 
+### Evaluating memory quality
+
+Three suites measure how well eRecall finds, retrieves and reconciles memories. Their data is made up and lives in `backend/evals/`. From `backend/`, with the database running:
+
+```bash
+ERECALL_LLM_PROVIDER=fake uv run python -m app.evals.run --suite all
+ERECALL_LLM_PROVIDER=fake uv run python -m app.evals.run --suite retrieval --report evals/reports/retrieval.json
+```
+
+1. `--suite` is `extraction`, `retrieval`, `reconcile` or `all`, the default.
+2. The command uses the providers chosen by `ERECALL_LLM_PROVIDER`. Retrieval and reconcile use `ERECALL_TEST_DATABASE_URL`, with a temporary user whose rows are deleted at the end. The app database is never touched.
+3. While it runs, it writes one line per case to standard error, such as `extraction 7/26`. At the end it prints a table of scores and the names of the cases that did not pass. It never prints message or memory text.
+4. `--report` writes every case, with what was expected and what was found, as JSON. Each memory found by retrieval has its similarity score. `backend/evals/reports/` is ignored by git.
+
+Reading the scores, each from 0 to 1:
+
+1. `extraction.precision`: of the memories found, the share that match an expected one, with the same type and every listed word.
+2. `extraction.recall`: of the expected memories, the share that were found.
+3. `retrieval.hit_rate_at_5`: of the queries that should find something, the share with an expected memory in the first five.
+4. `retrieval.mrr`: mean reciprocal rank, 1 when an expected memory comes first and 0.5 when it comes second.
+5. `retrieval.precision`: of the memories found by similarity for the queries that should find something, the share that were expected.
+6. `retrieval.false_hit_rate`: of the queries that should find nothing, the share where similarity found something. Lower is better.
+
+The memories listed in `reply_style` in `retrieval.json` are about how to reply, so they are stored with `applies_to_every_reply` true and come with every query. The retrieval scores look only at the memories found by similarity.
+7. `reconcile.accuracy`: of the cases, the share with the right decision and the right memories replaced.
+
+With the fake providers, the command exits with code 1 when a score misses its limit in `backend/evals/thresholds.json`, and CI runs it after the tests. The Result column shows `ok` or `below`. The fake providers are rule-based and miss cases a real model handles, so these limits catch changes, not quality.
+
+With a real provider, set `ERECALL_LLM_PROVIDER=compatible` and its settings, and run the same command by hand. It calls the provider for every case, which costs money, and it never fails on the limits: the Result column shows `within` or `outside` the fake limit, for information only, and the exit code stays 0. Compare its scores before and after changing a prompt, a model or a threshold. See [ADR 0011](adr/0011-evaluate-memory-quality-and-trace-without-content.md).
+
+### Logs, traces and metrics
+
+The backend writes JSON log lines with `time`, `level`, `logger`, `message`, and `trace_id` when tracing is on. Each request gets one line with the method, route, status and duration. Log lines, spans and metrics hold ids, counts, durations, decisions, model names and status codes, never message or memory text.
+
+To see traces and metrics locally, start the `observability` profile from the repository root:
+
+```bash
+docker compose --profile observability up -d
+```
+
+It runs one `grafana/otel-lgtm` container with Grafana on http://127.0.0.1:3001 and an OTLP HTTP receiver on 127.0.0.1:4318. It takes about a minute to be ready. Then start the backend with telemetry on, from `backend/`:
+
+```bash
+ERECALL_OTEL_ENABLED=true uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Send a few chat messages and open http://127.0.0.1:3001. Dashboards, eRecall, eRecall shows the reply rate, reply latency (p50 and p95), provider errors, memories stored, skipped and replaced, memories used per reply and extraction failures. Metrics are sent every 10 seconds, and rates need two samples, so allow a minute. Traces are in Explore with the Tempo data source; search for `service.name = erecall-backend`, or for the `trace_id` from a log line.
+
+To stop it and keep the database running:
+
+```bash
+docker compose --profile observability stop observability
+```
+
+`docker compose up -d db` never starts it. See [infrastructure/README.md](../infrastructure/README.md).
+
 ### Environment variables
 
 Root `.env`, read by Docker Compose:
@@ -224,10 +283,13 @@ Root `.env`, read by Docker Compose:
 | `ERECALL_MEMORY_EXTRACTION_ENABLED` | `true` | Set to `false` to stop extracting memories from new messages. |
 | `ERECALL_VECTOR_STORE` | `pgvector` | Where memory vectors are kept. Only `pgvector` is supported; any other value stops the backend at startup. |
 | `ERECALL_EMBEDDING_MODEL` | none | Embedding model sent to `{ERECALL_LLM_BASE_URL}/embeddings`. Required for `compatible`. |
-| `ERECALL_RETRIEVAL_LIMIT` | `5` | Most memories added to one reply, from 1 to 50. |
-| `ERECALL_RETRIEVAL_MIN_SIMILARITY` | `0.15` | Lowest cosine similarity, from -1 to 1, for a memory to be used. |
+| `ERECALL_RETRIEVAL_LIMIT` | `5` | Most memories found by similarity added to one reply, from 1 to 50. |
+| `ERECALL_EVERY_REPLY_LIMIT` | `5` | Most memories marked "applies to every reply" added to one reply, newest first, from 0 to 50. |
+| `ERECALL_RETRIEVAL_MIN_SIMILARITY` | `0.20` | Lowest cosine similarity, from -1 to 1, for a memory to be used. |
 | `ERECALL_MEMORY_RECONCILE_MIN_SIMILARITY` | `0.6` | Lowest cosine similarity, from -1 to 1, for a stored memory to be compared with a new one. |
 | `ERECALL_EVENT_MEMORY_DAYS` | `90` | Days without a change after which the archive command archives an event memory. |
+| `ERECALL_OTEL_ENABLED` | `false` | Set to `true` to send traces and metrics with OpenTelemetry. When false, nothing is set up or sent. |
+| `ERECALL_OTEL_ENDPOINT` | `http://127.0.0.1:4318` | Base URL of the OTLP HTTP receiver. |
 
 Frontend, in `frontend/.env.local`:
 
@@ -249,11 +311,13 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy app
 uv run pytest
+ERECALL_LLM_PROVIDER=fake uv run python -m app.evals.run --suite all
 ```
 
 1. ruff lints and formats the code, with a line length of 100.
 2. mypy checks `app/` in strict mode.
 3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation, message, memory and memory vector tables around each test. The tests use the fake or scripted providers only.
+4. The evaluation command runs the three suites with the fake providers and fails when a score misses its limit. See [Evaluating memory quality](#evaluating-memory-quality).
 
 Frontend, from `frontend/`:
 

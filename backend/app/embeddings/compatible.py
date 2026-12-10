@@ -56,13 +56,19 @@ class CompatibleEmbeddingProvider:
             ) as client:
                 response = await client.post(self._url, json=payload, headers=headers)
         except httpx.TimeoutException:
-            raise EmbeddingError("The embedding provider did not answer in time.") from None
+            raise EmbeddingError(
+                "The embedding provider did not answer in time.", kind="timeout"
+            ) from None
         except httpx.HTTPError:
-            raise EmbeddingError("The embedding provider could not be reached.") from None
+            raise EmbeddingError(
+                "The embedding provider could not be reached.", kind="connection"
+            ) from None
 
         if response.status_code >= 400:
             raise EmbeddingError(
-                f"The embedding provider returned an error (status {response.status_code})."
+                f"The embedding provider returned an error (status {response.status_code}).",
+                kind="status",
+                status_code=response.status_code,
             )
 
         try:
@@ -75,17 +81,20 @@ class CompatibleEmbeddingProvider:
             vectors = [_read_vector(item) for item in items]
         except ValueError, KeyError, IndexError, TypeError:
             raise EmbeddingError(
-                "The embedding provider sent a reply that could not be read."
+                "The embedding provider sent a reply that could not be read.",
+                kind="unreadable",
             ) from None
 
         if len(vectors) != len(texts):
             raise EmbeddingError(
-                f"The embedding provider returned {len(vectors)} vectors for {len(texts)} texts."
+                f"The embedding provider returned {len(vectors)} vectors for {len(texts)} texts.",
+                kind="count",
             )
         for vector in vectors:
             if len(vector) != EMBEDDING_DIMENSIONS:
                 raise EmbeddingError(
                     f"The embedding provider returned vectors with {len(vector)} dimensions; "
-                    f"{EMBEDDING_DIMENSIONS} are needed."
+                    f"{EMBEDDING_DIMENSIONS} are needed.",
+                    kind="dimensions",
                 )
         return vectors

@@ -63,6 +63,11 @@ jobs:
       - name: Test
         run: uv run pytest
 
+      - name: Evaluate memory quality
+        env:
+          ERECALL_LLM_PROVIDER: fake
+        run: uv run python -m app.evals.run --suite all
+
   frontend:
     name: frontend
     runs-on: ubuntu-latest

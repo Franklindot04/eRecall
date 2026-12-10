@@ -32,6 +32,7 @@ def _read(memory: Memory, conversation_id: uuid.UUID, title: str | None) -> Memo
         confidence=memory.confidence,
         status=memory.status,
         edited=memory.edited,
+        applies_to_every_reply=memory.applies_to_every_reply,
         created_at=memory.created_at,
         updated_at=memory.updated_at,
         source_message_id=memory.source_message_id,
@@ -115,6 +116,7 @@ async def export_memories(session: SessionDep, user_id: LocalUserDep) -> Respons
                 confidence=memory.confidence,
                 status=memory.status,
                 edited=memory.edited,
+                applies_to_every_reply=memory.applies_to_every_reply,
                 created_at=memory.created_at,
                 updated_at=memory.updated_at,
                 source_message_id=memory.source_message_id,
@@ -145,13 +147,15 @@ async def update_memory(
     embedder: EmbedderDep,
     vector_store: VectorStoreDep,
 ) -> MemoryRead:
-    """Change a memory's content, type or status.
+    """Change a memory's content, type, status or applies_to_every_reply.
 
     A change to content or type is an edit by the user: it sets edited to true
     and confidence to 1.0. New content is embedded again and its vector upserted;
     if that fails, the old vector is removed so it cannot match the old text,
     and the reindex command can fill it in later. A status change is copied to
-    the vector store.
+    the vector store. Turning applies_to_every_reply on or off is a choice
+    about when the memory is used, not an edit of what it says, so it leaves
+    edited and confidence as they are.
     """
     memory = await _load(session, memory_id, user_id)
     content_changed = body.content is not None and body.content != memory.content
@@ -164,6 +168,8 @@ async def update_memory(
         memory.type = body.type
     if body.status is not None:
         memory.status = body.status
+    if body.applies_to_every_reply is not None:
+        memory.applies_to_every_reply = body.applies_to_every_reply
     if content_changed or type_changed:
         memory.edited = True
         memory.confidence = USER_EDIT_CONFIDENCE

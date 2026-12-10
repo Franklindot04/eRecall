@@ -47,13 +47,19 @@ class CompatibleChatProvider:
             ) as client:
                 response = await client.post(self._url, json=payload, headers=headers)
         except httpx.TimeoutException:
-            raise ProviderError("The language model provider did not answer in time.") from None
+            raise ProviderError(
+                "The language model provider did not answer in time.", kind="timeout"
+            ) from None
         except httpx.HTTPError:
-            raise ProviderError("The language model provider could not be reached.") from None
+            raise ProviderError(
+                "The language model provider could not be reached.", kind="connection"
+            ) from None
 
         if response.status_code >= 400:
             raise ProviderError(
-                f"The language model provider returned an error (status {response.status_code})."
+                f"The language model provider returned an error (status {response.status_code}).",
+                kind="status",
+                status_code=response.status_code,
             )
 
         try:
@@ -61,11 +67,12 @@ class CompatibleChatProvider:
             content = body["choices"][0]["message"]["content"]
         except ValueError, KeyError, IndexError, TypeError:
             raise ProviderError(
-                "The language model provider sent a reply that could not be read."
+                "The language model provider sent a reply that could not be read.",
+                kind="unreadable",
             ) from None
 
         if not isinstance(content, str) or not content.strip():
-            raise ProviderError("The language model provider sent an empty reply.")
+            raise ProviderError("The language model provider sent an empty reply.", kind="empty")
 
         model = body.get("model") if isinstance(body, dict) else None
         return ChatReply(content=content, model=model if isinstance(model, str) else self._model)

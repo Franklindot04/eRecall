@@ -1,0 +1,14 @@
+{
+  "description": "Limits for the scores reached with the fake providers. A run with ERECALL_LLM_PROVIDER=fake exits with code 1 when a score is below its minimum or above its maximum. Each limit sits a little below the score the fake providers reach, so a drop shows up as a failure. The retrieval hit rate, mean reciprocal rank and precision limits were set again when ERECALL_RETRIEVAL_MIN_SIMILARITY moved from 0.15 to 0.20: the fake embeddings score two expected memories between 0.15 and 0.20, so those scores fell.",
+  "minimum": {
+    "extraction.precision": 0.95,
+    "extraction.recall": 0.6,
+    "retrieval.hit_rate_at_5": 0.7,
+    "retrieval.mrr": 0.7,
+    "retrieval.precision": 0.6,
+    "reconcile.accuracy": 0.55
+  },
+  "maximum": {
+    "retrieval.false_hit_rate": 0.05
+  }
+}

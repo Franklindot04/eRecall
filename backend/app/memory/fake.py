@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 
 from app.db.models import MAX_MEMORY_LENGTH
 from app.memory.base import MemoryCandidate, MemoryKind
@@ -21,6 +22,18 @@ _STOPPED = re.compile(
     re.IGNORECASE,
 )
 _VOWELS = "aeiou"
+
+# "Answer in Portuguese", "Please reply without emojis", "Respond briefly".
+_REPLY_INSTRUCTION = re.compile(
+    r"^(?:please\s+)?(?P<verb>answer|reply|respond)\s+"
+    r"(?P<rest>(?:in|with|without|using|only|briefly|concisely)\b.*)$",
+    re.IGNORECASE,
+)
+_REPLY_NOUNS = {"answer": "answers", "reply": "replies", "respond": "replies"}
+REPLY_INSTRUCTION_CONFIDENCE = 0.8
+
+# A preference that mentions these words is about how the user wants replies.
+_ABOUT_REPLIES = re.compile(r"\b(?:answers?|repl(?:y|ies)|responses?)\b", re.IGNORECASE)
 
 
 def _ing_form(verb: str) -> str:
@@ -91,10 +104,22 @@ def _match_stopped(sentence: str) -> MemoryCandidate | None:
     return MemoryCandidate("fact", f"The user has stopped {activity}.", STOPPED_CONFIDENCE)
 
 
+def _match_reply_instruction(sentence: str) -> MemoryCandidate | None:
+    found = _REPLY_INSTRUCTION.match(sentence)
+    if found is None:
+        return None
+    noun = _REPLY_NOUNS[found.group("verb").lower()]
+    content = f"The user wants {noun} {_clean(found.group('rest'))}."
+    return MemoryCandidate("preference", content, REPLY_INSTRUCTION_CONFIDENCE)
+
+
 def _match_rules(sentence: str) -> MemoryCandidate | None:
     stopped = _match_stopped(sentence)
     if stopped is not None:
         return stopped
+    instruction = _match_reply_instruction(sentence)
+    if instruction is not None:
+        return instruction
     for pattern, kind, confidence, template in _RULES:
         found = pattern.match(sentence)
         if found is None:
@@ -108,6 +133,17 @@ def _match_rules(sentence: str) -> MemoryCandidate | None:
 
 
 def _from_sentence(sentence: str) -> MemoryCandidate | None:
+    candidate = _candidate(sentence)
+    if (
+        candidate is not None
+        and candidate.type == "preference"
+        and _ABOUT_REPLIES.search(candidate.content)
+    ):
+        return replace(candidate, every_reply=True)
+    return candidate
+
+
+def _candidate(sentence: str) -> MemoryCandidate | None:
     sentence = _clean(sentence)
     remember = _REMEMBER.match(sentence)
     if remember is None:
@@ -127,6 +163,9 @@ class FakeMemoryExtractor:
 
     "I've stopped", "I stopped" and "I no longer" followed by a verb give a fact
     such as "The user has stopped learning Rust."
+
+    A preference about answers or replies, such as "I prefer short answers",
+    "Answer in Portuguese" or "Reply without emojis", is marked every_reply.
 
     Questions are skipped. A message with no matching sentence gives no memories.
     Used with the fake chat provider for local work and in tests.

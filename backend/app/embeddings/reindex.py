@@ -23,6 +23,7 @@ from app.db.models import Memory, MemoryStatus
 from app.db.session import create_engine, create_session_factory
 from app.embeddings import EmbeddingProvider, build_embedding_provider
 from app.memory.indexing import index_memories
+from app.observability import setup_logging
 from app.vectors import VectorStore, build_vector_store
 
 DEFAULT_BATCH_SIZE = 100
@@ -118,7 +119,7 @@ def main() -> None:
     if args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
 
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    setup_logging(logging.WARNING)
     result = asyncio.run(_main(args.missing_only, args.batch_size))
     print(f"Active memories: {result.active}")
     print(f"Embedded: {result.embedded}")

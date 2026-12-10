@@ -27,8 +27,15 @@ class ProviderError(Exception):
     """A provider could not produce a reply.
 
     The message is plain text that is safe to show to the user. It never holds
-    credentials.
+    credentials. `kind` names the failure for metrics: "timeout", "connection",
+    "status", "unreadable", "empty" or "other". `status_code` is the HTTP status
+    when the service answered with an error.
     """
+
+    def __init__(self, message: str, *, kind: str = "other", status_code: int | None = None):
+        super().__init__(message)
+        self.kind = kind
+        self.status_code = status_code
 
 
 class ChatProvider(Protocol):

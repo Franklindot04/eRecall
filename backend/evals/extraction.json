@@ -1,0 +1,145 @@
+{
+  "description": "Each case is one user message, with optional recent messages before it, and the memories it should give. A memory matches when its type is the same and it holds every word in must_contain, ignoring case. All people and places are made up.",
+  "cases": [
+    {
+      "name": "likes-green-tea",
+      "message": "I like green tea.",
+      "expected": [{"type": "preference", "must_contain": ["green tea"]}]
+    },
+    {
+      "name": "states-name",
+      "message": "My name is Tobi Marlow.",
+      "expected": [{"type": "fact", "must_contain": ["Tobi"]}]
+    },
+    {
+      "name": "dislikes-coffee",
+      "message": "I don't like coffee.",
+      "expected": [{"type": "preference", "must_contain": ["coffee"]}]
+    },
+    {
+      "name": "learning-portuguese",
+      "message": "I'm learning Portuguese.",
+      "expected": [{"type": "goal", "must_contain": ["Portuguese"]}]
+    },
+    {
+      "name": "wants-marathon",
+      "message": "I want to run a marathon next year.",
+      "expected": [{"type": "goal", "must_contain": ["marathon"]}]
+    },
+    {
+      "name": "stopped-cello",
+      "message": "I've stopped learning the cello.",
+      "expected": [{"type": "fact", "must_contain": ["stopped", "cello"]}]
+    },
+    {
+      "name": "lives-in-porto",
+      "message": "I live in Porto with my partner.",
+      "expected": [{"type": "fact", "must_contain": ["Porto"]}]
+    },
+    {
+      "name": "works-night-shifts",
+      "message": "I work as a nurse on night shifts.",
+      "expected": [{"type": "fact", "must_contain": ["nurse"]}]
+    },
+    {
+      "name": "trip-for-wedding",
+      "message": "I'm flying to Nairobi next month for my cousin's wedding.",
+      "expected": [{"type": "event", "must_contain": ["Nairobi"]}]
+    },
+    {
+      "name": "peanut-allergy",
+      "message": "I'm allergic to peanuts.",
+      "expected": [{"type": "fact", "must_contain": ["peanut"]}]
+    },
+    {
+      "name": "name-and-hobby",
+      "message": "My name is Sela. I love hiking.",
+      "expected": [
+        {"type": "fact", "must_contain": ["Sela"]},
+        {"type": "preference", "must_contain": ["hiking"]}
+      ]
+    },
+    {
+      "name": "remember-daughter",
+      "message": "Remember that my daughter is called Ines.",
+      "expected": [{"type": "fact", "must_contain": ["daughter", "Ines"]}]
+    },
+    {
+      "name": "answer-needs-context",
+      "recent": [
+        {"role": "user", "content": "Can you suggest something to listen to while I cook?"},
+        {"role": "assistant", "content": "Happy to. What kind of music do you enjoy most?"}
+      ],
+      "message": "Mostly jazz, especially piano trios.",
+      "expected": [{"type": "preference", "must_contain": ["jazz"]}]
+    },
+    {
+      "name": "prefers-short-answers",
+      "message": "I prefer short answers without lists.",
+      "expected": [{"type": "preference", "must_contain": ["short"]}]
+    },
+    {
+      "name": "two-cats",
+      "message": "I have two cats, Miso and Bean.",
+      "expected": [{"type": "fact", "must_contain": ["cats"]}]
+    },
+    {
+      "name": "switches-language",
+      "message": "I no longer study French, I'm learning Italian now.",
+      "expected": [
+        {"type": "fact", "must_contain": ["French"]},
+        {"type": "goal", "must_contain": ["Italian"]}
+      ]
+    },
+    {
+      "name": "wants-to-swim",
+      "message": "I want to learn to swim this summer.",
+      "expected": [{"type": "goal", "must_contain": ["swim"]}]
+    },
+    {
+      "name": "question-about-weather",
+      "message": "What's the weather like in Porto today?",
+      "expected": []
+    },
+    {
+      "name": "small-talk-thanks",
+      "message": "Thanks, that was helpful!",
+      "expected": []
+    },
+    {
+      "name": "greeting",
+      "message": "Hi there, how are you?",
+      "expected": []
+    },
+    {
+      "name": "one-off-email",
+      "message": "Write a short email to my landlord about the broken heater.",
+      "expected": []
+    },
+    {
+      "name": "one-off-translation",
+      "message": "Translate 'good morning' into German.",
+      "expected": []
+    },
+    {
+      "name": "asks-what-is-remembered",
+      "message": "Show me what you remember about me.",
+      "expected": []
+    },
+    {
+      "name": "asks-to-delete-a-memory",
+      "message": "Can you delete the memory about my job?",
+      "expected": []
+    },
+    {
+      "name": "hypothetical-question",
+      "message": "If I liked spicy food, what would you suggest?",
+      "expected": []
+    },
+    {
+      "name": "quotes-someone-else",
+      "message": "My friend always says: I like long walks.",
+      "expected": []
+    }
+  ]
+}

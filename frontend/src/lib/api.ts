@@ -27,6 +27,7 @@ export type MemoryUsed = {
   id: string;
   type: MemoryType;
   content: string;
+  applies_to_every_reply: boolean;
 };
 
 export type MemoryStatus = "active" | "archived";
@@ -40,6 +41,7 @@ export type Memory = {
   confidence: number;
   status: MemoryStatus;
   edited: boolean;
+  applies_to_every_reply: boolean;
   created_at: string;
   updated_at: string;
   source_message_id: string;
@@ -51,6 +53,7 @@ export type MemoryChanges = {
   content?: string;
   type?: MemoryType;
   status?: MemoryStatus;
+  applies_to_every_reply?: boolean;
 };
 
 export const MEMORY_TYPES: readonly MemoryType[] = ["fact", "preference", "event", "goal"];

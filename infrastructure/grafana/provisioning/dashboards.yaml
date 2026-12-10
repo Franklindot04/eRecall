@@ -1,0 +1,13 @@
+# Loads every dashboard in infrastructure/grafana/dashboards into a folder
+# called eRecall. compose.yaml mounts that folder at /otel-lgtm/erecall-dashboards.
+apiVersion: 1
+
+providers:
+  - name: eRecall
+    folder: eRecall
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/erecall-dashboards
+      foldersFromFilesStructure: false

@@ -7,8 +7,16 @@ from typing import Protocol
 class EmbeddingError(Exception):
     """An embedding provider could not turn texts into vectors.
 
-    The message is plain text. It never holds credentials.
+    The message is plain text. It never holds credentials. `kind` names the
+    failure for metrics: "timeout", "connection", "status", "unreadable",
+    "count", "dimensions" or "other". `status_code` is the HTTP status when the
+    service answered with an error.
     """
+
+    def __init__(self, message: str, *, kind: str = "other", status_code: int | None = None):
+        super().__init__(message)
+        self.kind = kind
+        self.status_code = status_code
 
 
 class EmbeddingProvider(Protocol):

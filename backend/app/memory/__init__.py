@@ -13,7 +13,13 @@ from app.memory.reconcile import (
     SimilarMemory,
     parse_reconciliation,
 )
-from app.memory.retrieval import MEMORY_INSTRUCTION, memory_system_message, retrieve_memories
+from app.memory.retrieval import (
+    MEMORY_INSTRUCTION,
+    RetrievedMemory,
+    memory_system_message,
+    retrieve_memories,
+    retrieve_scored_memories,
+)
 from app.memory.service import extract_memories_for_message
 from app.providers import ChatProvider
 
@@ -45,6 +51,7 @@ __all__ = [
     "MemoryKind",
     "MemoryReconciler",
     "Reconciliation",
+    "RetrievedMemory",
     "SimilarMemory",
     "build_memory_extractor",
     "build_memory_reconciler",
@@ -54,4 +61,5 @@ __all__ = [
     "parse_memories",
     "parse_reconciliation",
     "retrieve_memories",
+    "retrieve_scored_memories",
 ]

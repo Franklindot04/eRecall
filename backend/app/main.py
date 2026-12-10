@@ -17,6 +17,14 @@ from app.memory import (
     build_memory_extractor,
     build_memory_reconciler,
 )
+from app.observability import (
+    RequestLogMiddleware,
+    TracedChatProvider,
+    TracedEmbeddingProvider,
+    instrument_app,
+    setup_logging,
+    setup_telemetry,
+)
 from app.providers import ChatProvider, build_provider
 from app.vectors import VectorStore, build_vector_store
 
@@ -33,15 +41,22 @@ def create_app(
 
     Stops with a clear message when a required setting is missing or wrong.
     Without a memory_extractor, embedder, vector_store or memory_reconciler,
-    each is chosen from the settings.
+    each is chosen from the settings. The chat and embedding providers are
+    wrapped so each call gets a span and failures are counted. Logs are JSON
+    lines. With ERECALL_OTEL_ENABLED, traces and metrics are sent to
+    ERECALL_OTEL_ENDPOINT.
     """
     settings = settings or get_settings()
+    setup_logging()
+    telemetry = setup_telemetry(settings)
     engine = create_engine(settings.require_database_url())
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         await engine.dispose()
+        if telemetry is not None:
+            telemetry.shutdown()
 
     application = FastAPI(title="eRecall API", lifespan=lifespan)
     application.state.settings = settings
@@ -50,8 +65,10 @@ def create_app(
     application.state.vector_store = vector_store or build_vector_store(
         settings, application.state.session_factory
     )
-    application.state.provider = provider or build_provider(settings)
-    application.state.embedder = embedder or build_embedding_provider(settings)
+    application.state.provider = TracedChatProvider(provider or build_provider(settings))
+    application.state.embedder = TracedEmbeddingProvider(
+        embedder or build_embedding_provider(settings)
+    )
     application.state.memory_extractor = memory_extractor or build_memory_extractor(
         settings, application.state.provider
     )
@@ -66,6 +83,10 @@ def create_app(
         allow_headers=["Content-Type"],
         expose_headers=["Content-Disposition"],
     )
+
+    application.add_middleware(RequestLogMiddleware)
+    if telemetry is not None:
+        instrument_app(application, engine)
 
     @application.get("/health")
     def health() -> dict[str, str]:

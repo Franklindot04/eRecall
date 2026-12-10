@@ -20,14 +20,18 @@ RECENT = [
             "Remember that I like green tea",
             [MemoryCandidate("preference", "The user likes green tea.", 0.9)],
         ),
-        ("My name is Ada.", [MemoryCandidate("fact", "The user's name is Ada.", 0.95)]),
+        ("My name is Tobi.", [MemoryCandidate("fact", "The user's name is Tobi.", 0.95)]),
         (
             "I love hiking in the hills!",
             [MemoryCandidate("preference", "The user loves hiking in the hills.", 0.8)],
         ),
         (
             "I prefer short answers.",
-            [MemoryCandidate("preference", "The user prefers short answers.", 0.8)],
+            [
+                MemoryCandidate(
+                    "preference", "The user prefers short answers.", 0.8, every_reply=True
+                )
+            ],
         ),
         (
             "I don't like coffee.",

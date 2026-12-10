@@ -288,6 +288,7 @@ async def test_export_holds_every_memory_without_vectors(client: AsyncClient) ->
         "confidence",
         "status",
         "edited",
+        "applies_to_every_reply",
         "created_at",
         "updated_at",
         "source_message_id",

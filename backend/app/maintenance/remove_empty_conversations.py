@@ -10,6 +10,7 @@ It is meant for local use. It prints the count only.
 
 import argparse
 import asyncio
+import logging
 import uuid
 
 from sqlalchemy import delete, exists, func, select
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import get_settings
 from app.db.models import Conversation, Message, User
 from app.db.session import create_engine, create_session_factory
+from app.observability import setup_logging
 
 
 async def _local_user_id(session: AsyncSession, local_user_name: str) -> uuid.UUID | None:
@@ -83,6 +85,7 @@ def main() -> None:
         help="print how many would be deleted without deleting them",
     )
     args = parser.parse_args()
+    setup_logging(logging.WARNING)
     print(asyncio.run(_main(args.dry_run)))
 
 

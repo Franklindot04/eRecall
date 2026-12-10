@@ -82,11 +82,11 @@ async def test_message_with_nothing_to_keep_stores_no_memories(
 async def test_memories_are_listed_newest_first(client: AsyncClient) -> None:
     conversation = (await client.post("/conversations")).json()
 
-    await _send(client, conversation["id"], "My name is Ada.")
+    await _send(client, conversation["id"], "My name is Tobi.")
     await _send(client, conversation["id"], "I want to learn to swim.")
 
     contents = [m["content"] for m in (await client.get("/memories")).json()]
-    assert contents == ["The user wants to learn to swim.", "The user's name is Ada."]
+    assert contents == ["The user wants to learn to swim.", "The user's name is Tobi."]
 
 
 async def test_duplicate_content_is_not_stored_twice(app: FastAPI, client: AsyncClient) -> None:
@@ -193,11 +193,13 @@ async def test_failing_extractor_does_not_change_the_chat_response(
     assert extractor.calls == 1
     assert (await client.get("/memories")).json() == []
 
-    messages = [record.getMessage() for record in caplog.records]
+    messages = [
+        record.getMessage() for record in caplog.records if record.name == "app.memory.service"
+    ]
     assert messages == [
         f"Memory extraction failed for message {body['user_message']['id']} (RuntimeError)"
     ]
-    assert all(secret_text not in m for m in messages)
+    assert all(secret_text not in record.getMessage() for record in caplog.records)
 
 
 async def test_extraction_is_not_scheduled_when_provider_fails(
