@@ -2,11 +2,14 @@ import uuid
 from collections.abc import Sequence
 
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select, text
 
+from app.chat import DRAFT_INSTRUCTION, draft_system_message
 from app.config import Settings
+from app.db.models import Message
 from app.providers import ChatMessage, ChatReply, ProviderError
 from app.schemas import MAX_MESSAGE_LENGTH
-from tests.conftest import build_app
+from tests.conftest import CLEAR_TABLES, build_app
 
 
 async def test_create_conversation_with_title(client: AsyncClient) -> None:
@@ -135,7 +138,10 @@ async def test_provider_failure_returns_502_and_keeps_user_message(
             assert response.json() == {
                 "detail": "The language model provider could not be reached."
             }
-            assert provider.received == [ChatMessage(role="user", content="hello")]
+            assert provider.received == [
+                draft_system_message(),
+                ChatMessage(role="user", content="hello"),
+            ]
 
             stored = (await client.get(f"/conversations/{conversation['id']}")).json()
             assert [(m["role"], m["content"]) for m in stored["messages"]] == [("user", "hello")]
@@ -156,3 +162,59 @@ async def test_cors_allows_post_with_content_type(client: AsyncClient) -> None:
     assert response.status_code == 200
     assert "POST" in response.headers["access-control-allow-methods"]
     assert "content-type" in response.headers["access-control-allow-headers"].lower()
+
+
+class RecordingProvider:
+    """Replies with fixed text and records every request it was sent."""
+
+    def __init__(self) -> None:
+        self.requests: list[list[ChatMessage]] = []
+
+    async def reply(self, messages: Sequence[ChatMessage]) -> ChatReply:
+        self.requests.append(list(messages))
+        return ChatReply(content="Done.", model="recording")
+
+
+async def test_draft_instruction_is_sent_first_and_never_stored(test_settings: Settings) -> None:
+    provider = RecordingProvider()
+    application = build_app(test_settings, provider=provider)
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+        ) as client:
+            conversation = (await client.post("/conversations")).json()
+            url = f"/conversations/{conversation['id']}/messages"
+
+            assert (await client.post(url, json={"content": "Write me a short poem"})).is_success
+            assert (await client.post(url, json={"content": "No copy box"})).is_success
+
+            stored = (await client.get(f"/conversations/{conversation['id']}")).json()
+
+        assert provider.requests[0] == [
+            ChatMessage(role="system", content=DRAFT_INSTRUCTION),
+            ChatMessage(role="user", content="Write me a short poem"),
+        ]
+        assert provider.requests[1][0] == draft_system_message()
+        assert [m.role for m in provider.requests[1]] == ["system", "user", "assistant", "user"]
+        assert [(m["role"], m["content"]) for m in stored["messages"]] == [
+            ("user", "Write me a short poem"),
+            ("assistant", "Done."),
+            ("user", "No copy box"),
+            ("assistant", "Done."),
+        ]
+        async with application.state.session_factory() as session:
+            count = await session.scalar(
+                select(func.count())
+                .select_from(Message)
+                .where(Message.content == DRAFT_INSTRUCTION)
+            )
+        assert count == 0
+    finally:
+        async with application.state.engine.begin() as connection:
+            await connection.execute(text(CLEAR_TABLES))
+        await application.state.engine.dispose()
+
+
+def test_draft_instruction_covers_requests_for_no_copy_button() -> None:
+    assert "no copy button" in DRAFT_INSTRUCTION
+    assert "without a draft block" in DRAFT_INSTRUCTION

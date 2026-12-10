@@ -10,7 +10,7 @@ This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It s
 | `POST /conversations` | Creates a conversation for the local user. Body: `{"title": "..."}`, optional. |
 | `GET /conversations` | Lists conversations, newest first. |
 | `GET /conversations/{id}` | Returns one conversation with its messages, oldest first. 404 if it does not exist. |
-| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. Memories related to the message are sent first, as one system message that is not stored. Returns the user message, the reply, and `memories_used`: a list of `{id, type, content}` for the memories that were sent. Returns 502 with a plain message if the provider fails; the user message is kept. After a successful reply, memory extraction for the user message runs in the background. |
+| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. The draft instruction is sent first, then the related memories as one system message; neither is stored. Returns the user message, the reply, and `memories_used`: a list of `{id, type, content}` for the memories that were sent. Returns 502 with a plain message if the provider fails; the user message is kept. After a successful reply, memory extraction for the user message runs in the background. |
 | `GET /memories` | Lists the local user's active memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `created_at`, `source_message_id` and `conversation_id`. Optional query parameter `conversation_id` limits the list to one conversation. |
 
 A conversation without a title takes the start of its first message as its title.
@@ -25,16 +25,17 @@ A conversation without a title takes the start of its first message as its title
 6. `app/schemas.py`: request and response models.
 7. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, and the session factory.
 8. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
-9. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
-10. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
-11. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
-12. `app/maintenance/`: local upkeep commands, such as removing empty conversations.
-13. `migrations/` and `alembic.ini`: database migrations.
-14. `tests/`: tests for the API, the providers, memory extraction, embeddings, the vector store, retrieval, the cleanup command, health and CORS.
-15. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
-16. `uv.lock`: the locked dependency versions.
-17. `.python-version`: the Python version, 3.14.
-18. `.env.example`: every backend variable, with empty values.
+9. `app/chat/`: the draft instruction sent first with every chat request.
+10. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
+11. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
+12. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
+13. `app/maintenance/`: local upkeep commands, such as removing empty conversations.
+14. `migrations/` and `alembic.ini`: database migrations.
+15. `tests/`: tests for the API, the providers, memory extraction, embeddings, the vector store, retrieval, the draft instruction, the cleanup command, health and CORS.
+16. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
+17. `uv.lock`: the locked dependency versions.
+18. `.python-version`: the Python version, 3.14.
+19. `.env.example`: every backend variable, with empty values.
 
 ## Requirements
 
@@ -82,6 +83,10 @@ The last call returns a `preference` memory with the content "The user likes gre
 With the fake provider, send "Remember that I like green tea" in one conversation and "What drink do I like?" in a new one. The second response has the tea memory in `memories_used`.
 
 Archived memories and memories without a vector are never used. Deleting a memory, or the message, conversation or user it came from, removes its vector in the same transaction.
+
+## Draft blocks
+
+`DRAFT_INSTRUCTION` in `app/chat/instructions.py` is the first message of every chat request. It asks the model to put only the part of a reply that the user will take and use elsewhere, such as an email, a letter, a story, a README or a document, in a fenced block opened with four backticks and `draft`, or `draft markdown` for Markdown. Four backticks keep any code fences inside intact. Lead-ins, answers, explanations, advice and small talk stay outside, and code stays in normal code blocks. When it is unclear, or when the user asks for no copy button or says they do not want their text in a copy box, the model uses no draft block. The frontend turns these blocks into draft cards. There is no setting for copy buttons; a lasting preference the user states is kept as a normal memory.
 
 ## Reindex memories
 

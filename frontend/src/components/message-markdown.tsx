@@ -1,5 +1,85 @@
+"use client";
+
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+
+import { CopyButton } from "@/components/copy-button";
+import { markdownToPlainText } from "@/lib/plain-text";
+
+type TreeNode = NonNullable<ExtraProps["node"]>;
+
+type FencedBlock = {
+  language: string | null;
+  meta: string | null;
+  source: string;
+};
+
+// Reads a fenced block from the Markdown tree: the language and the rest of the
+// info string, and the source text exactly as it was written.
+function fencedBlock(pre: TreeNode | undefined): FencedBlock | null {
+  const code = pre?.children.find(
+    (child): child is TreeNode => child.type === "element" && child.tagName === "code",
+  );
+  if (!code) {
+    return null;
+  }
+  const classes = code.properties.className;
+  const languageClass = Array.isArray(classes)
+    ? classes.map(String).find((name) => name.startsWith("language-"))
+    : undefined;
+  const meta = code.data && "meta" in code.data ? code.data.meta : null;
+  const text = code.children.map((child) => (child.type === "text" ? child.value : "")).join("");
+  return {
+    language: languageClass ? languageClass.slice("language-".length) : null,
+    meta: typeof meta === "string" && meta.trim() ? meta.trim() : null,
+    // The Markdown parser adds one line break after the last line of a block.
+    source: text.endsWith("\n") ? text.slice(0, -1) : text,
+  };
+}
+
+function DraftCard({ source, isMarkdown }: { source: string; isMarkdown: boolean }) {
+  return (
+    <div className="group my-2 rounded-md border border-zinc-300 bg-white p-3 first:mt-0 last:mb-0 dark:border-zinc-700 dark:bg-zinc-950">
+      <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
+        <span className="text-xs font-medium text-zinc-500">Draft</span>
+        <CopyButton
+          label="Copy draft"
+          text={isMarkdown ? source : markdownToPlainText(source)}
+        />
+      </div>
+      <MessageMarkdown content={source} />
+    </div>
+  );
+}
+
+function CodeBlock({ source, language }: { source: string; language: string | null }) {
+  return (
+    <div className="group my-2 overflow-hidden rounded-md bg-zinc-200 first:mt-0 last:mb-0 dark:bg-zinc-800">
+      <div className="flex min-h-7 items-center justify-between gap-2 border-b border-zinc-300 px-3 py-1 dark:border-zinc-700">
+        <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
+          {language ?? ""}
+        </span>
+        <CopyButton label="Copy code" text={source} />
+      </div>
+      <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed">
+        <code className={language ? `language-${language}` : undefined}>{source}</code>
+      </pre>
+    </div>
+  );
+}
+
+// A fenced block with the info string "draft" or "draft markdown" is a draft
+// card; any other fenced block is code.
+function FencedBlockView({ node }: ExtraProps) {
+  const block = fencedBlock(node);
+  if (block === null) {
+    return null;
+  }
+  if (block.language === "draft" && (block.meta === null || block.meta === "markdown")) {
+    return <DraftCard source={block.source} isMarkdown={block.meta === "markdown"} />;
+  }
+  return <CodeBlock source={block.source} language={block.language} />;
+}
 
 // Drops the syntax tree node that react-markdown passes to each component, so it
 // does not end up as an attribute in the page.
@@ -48,19 +128,14 @@ const components: Components = {
       {...domProps(props)}
     />
   ),
-  // Keeps the language class that a fenced code block gets.
-  code: ({ className, ...props }) => (
+  // Only inline code reaches this: fenced blocks are drawn by FencedBlockView.
+  code: (props) => (
     <code
       {...domProps(props)}
-      className={`${className ?? ""} rounded bg-zinc-200 px-1 py-0.5 font-mono text-[0.85em] dark:bg-zinc-800`}
+      className="rounded bg-zinc-200 px-1 py-0.5 font-mono text-[0.85em] dark:bg-zinc-800"
     />
   ),
-  pre: (props) => (
-    <pre
-      className="my-2 overflow-x-auto rounded-md bg-zinc-200 p-3 font-mono text-xs leading-relaxed first:mt-0 last:mb-0 dark:bg-zinc-800 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-[1em]"
-      {...domProps(props)}
-    />
-  ),
+  pre: ({ node }) => <FencedBlockView node={node} />,
   table: (props) => (
     <div className="my-2 overflow-x-auto first:mt-0 last:mb-0">
       <table className="border-collapse text-left" {...domProps(props)} />
