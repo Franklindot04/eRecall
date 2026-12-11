@@ -62,6 +62,14 @@ export const MAX_MEMORY_LENGTH = 500;
 
 export const EXPORT_FILE_NAME = "erecall-memories.json";
 
+/** The local profile. Both fields are null while no name is set. */
+export type Profile = {
+  display_name: string | null;
+  initials: string | null;
+};
+
+export const MAX_NAME_LENGTH = 60;
+
 export type MessageExchange = {
   user_message: Message;
   assistant_message: Message;
@@ -133,6 +141,17 @@ export async function checkHealth(signal?: AbortSignal): Promise<boolean> {
   }
 }
 
+export function getProfile(): Promise<Profile> {
+  return request<Profile>("/profile");
+}
+
+export function updateProfile(displayName: string): Promise<Profile> {
+  return request<Profile>("/profile", {
+    method: "PATCH",
+    body: JSON.stringify({ display_name: displayName }),
+  });
+}
+
 export function listConversations(): Promise<ConversationSummary[]> {
   return request<ConversationSummary[]>("/conversations");
 }
@@ -149,10 +168,10 @@ export function getConversation(id: string): Promise<ConversationDetail> {
 }
 
 export function sendMessage(conversationId: string, content: string): Promise<MessageExchange> {
-  return request<MessageExchange>(
-    `/conversations/${encodeURIComponent(conversationId)}/messages`,
-    { method: "POST", body: JSON.stringify({ content }) },
-  );
+  return request<MessageExchange>(`/conversations/${encodeURIComponent(conversationId)}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ content }),
+  });
 }
 
 // Asks again for a reply to the conversation's last message, a user message

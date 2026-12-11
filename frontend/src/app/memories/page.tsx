@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function MemoriesPage() {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto">
       <MemoryList />
     </div>
   );

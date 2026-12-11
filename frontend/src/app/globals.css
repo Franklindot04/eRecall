@@ -3,64 +3,160 @@
 /* The "dark:" variant follows the theme on <html>, not only the system setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/*
- * Colour tokens. Both themes set the same names, so components never need a
- * separate dark style. The accent is defined once, here, and every accent
- * shade below is mixed from it.
- */
-:root {
-  --accent: #4f46e5;
-
-  --bg: #ffffff;
-  --bg-subtle: #f7f7f8;
-  --surface: #ffffff;
-  --surface-hover: #f0f0f2;
-  --surface-active: #e9e9ec;
-  --line: #e4e4e7;
-  --line-strong: #d1d1d6;
-  --fg: #18181b;
-  --fg-muted: #52525b;
-  --fg-faint: #6b6b74;
-
-  --accent-fg: #ffffff;
-  --accent-hover: color-mix(in oklab, var(--accent) 88%, black);
-  --accent-text: var(--accent);
-  --accent-soft: color-mix(in oklab, var(--accent) 9%, var(--bg));
-  --accent-line: color-mix(in oklab, var(--accent) 35%, var(--bg));
-  --ring: var(--accent);
-
-  --ok: #15803d;
-  --bad: #b91c1c;
-  --danger-text: #b91c1c;
-  --danger-soft: #fef2f2;
-  --danger-line: #fecaca;
-  --danger-solid: #b91c1c;
-  --danger-solid-hover: #991b1b;
-  --note-text: #92400e;
-  --note-line: #fcd34d;
-
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 16px rgb(0 0 0 / 0.06);
-
-  color-scheme: light;
+/* Touch screens: no hover, or a coarse pointer such as a finger. */
+@custom-variant touch {
+  @media (hover: none), (pointer: coarse) {
+    @slot;
+  }
 }
 
-:root[data-theme="dark"] {
-  --bg: #131316;
-  --bg-subtle: #1a1a1e;
-  --surface: #1e1e23;
-  --surface-hover: #26262c;
-  --surface-active: #2e2e35;
-  --line: #2c2c33;
-  --line-strong: #3d3d45;
-  --fg: #ececef;
-  --fg-muted: #a8a8b2;
-  --fg-faint: #8e8e98;
+/* Short windows. The sidebar card and the conversation list give up their
+   extras step by step, so the list and the Settings panel keep their room. */
+@custom-variant shorter (@media (max-height: 959.98px));
+/* The framed layout from 1024 px up has less height to give, so it counts as short sooner. */
+@custom-variant short {
+  @media (min-width: 1024px) and (max-height: 859.98px), (max-height: 759.98px) {
+    @slot;
+  }
+}
+@custom-variant tiny (@media (max-height: 519.98px));
 
-  --accent-hover: color-mix(in oklab, var(--accent) 85%, white);
-  --accent-text: color-mix(in oklab, var(--accent) 50%, white);
-  --accent-soft: color-mix(in oklab, var(--accent) 22%, var(--bg));
-  --accent-line: color-mix(in oklab, var(--accent) 55%, var(--bg));
-  --ring: color-mix(in oklab, var(--accent) 55%, white);
+/* Short touch screens from 768 px up, where the top bar already has the page links. */
+@custom-variant touch-shorter {
+  @media (min-width: 768px) and (max-height: 959.98px) and (hover: none),
+    (min-width: 768px) and (max-height: 959.98px) and (pointer: coarse) {
+    @slot;
+  }
+}
+
+/*
+ * Colour tokens. Dark is the default theme; the light theme sets the same
+ * names, so components never need a separate style for either theme.
+ */
+:root {
+  /* The page around the app frame, the frame, and the sidebar. */
+  --page:
+    radial-gradient(ellipse 900px 600px at 90% 100%, #3a2316 0%, rgb(58 35 22 / 0) 70%),
+    radial-gradient(ellipse 800px 500px at 0% 100%, #24160f 0%, rgb(36 22 15 / 0) 70%),
+    linear-gradient(180deg, #130d0b 0%, #1b120d 100%);
+  --page-solid: #130d0b;
+  --frame: #040404;
+  --frame-shadow: 0 30px 80px rgb(0 0 0 / 0.55);
+  --sidebar: #111111;
+  --sidebar-line: #262626;
+
+  /* The glow in the top right of the main area, and the fade below it. */
+  --glow:
+    radial-gradient(
+      ellipse 360px 300px at calc(100% - 47px) 30px,
+      rgb(248 206 166 / 0.95) 0%,
+      rgb(240 170 110 / 0.55) 40%,
+      rgb(240 170 110 / 0) 100%
+    ),
+    radial-gradient(
+      ellipse 470px 330px at calc(100% - 427px) 170px,
+      rgb(226 128 58 / 0.92) 0%,
+      rgb(214 112 44 / 0.55) 45%,
+      rgb(160 80 30 / 0.12) 80%,
+      rgb(0 0 0 / 0) 100%
+    ),
+    radial-gradient(
+      ellipse 260px 220px at calc(100% - 97px) 380px,
+      rgb(120 60 25 / 0.35) 0%,
+      rgb(0 0 0 / 0) 100%
+    );
+  --glow-fade: linear-gradient(180deg, rgb(4 4 4 / 0) 0%, #040404 30%);
+  --glow-soft: 0.45;
+  /* An open conversation sits on a calmer surface, with only a hint of the glow. */
+  --reading-bg: #020202;
+  --glow-reading: 0.12;
+  --placeholder: #1c1c1c;
+  --scrollbar-thumb: #3a3a3a;
+  --scrollbar-thumb-hover: #565656;
+
+  /* Surfaces, lines and text. */
+  --bg: #040404;
+  --bg-subtle: #0c0c0c;
+  --surface: #121212;
+  --surface-hover: #1c1c1c;
+  --surface-active: #232323;
+  --card-line: #1d1d1d;
+  --line: #262626;
+  --line-strong: #333333;
+  --fg: #ffffff;
+  --fg-soft: #cfcfcf;
+  --fg-muted: #c4c4c4;
+  --fg-faint: #a9a9a9;
+  --heading-soft: #bdbdbd;
+  --group-fg: #e8e8e8;
+  --label-fg: #c7c7c7;
+  --sidebar-icon: #9a9a9a;
+
+  /* The top bar links sit on the glow. */
+  --nav-fg: #ffffff;
+  --nav-fg-active: #ffffff;
+  --nav-line: linear-gradient(
+    90deg,
+    rgb(255 255 255 / 0) 0%,
+    #ffffff 50%,
+    rgb(255 255 255 / 0) 100%
+  );
+  --tips-bg: rgb(255 236 214 / 0.32);
+  --tips-fg: #fff6ec;
+
+  /* Orange accent, the logo tiles and the New chat button. */
+  --accent: #f4974a;
+  --accent-fg: #1a0f08;
+  --accent-hover: #f6a052;
+  --accent-text: #f6a052;
+  --accent-soft: #24170f;
+  --accent-line: #5a3a24;
+  --ring: #f6a052;
+  /* The logo tile is near-black with a fine warm line, so the orange mark is the brightest thing on it. */
+  --logo-stroke: #f4974a;
+  --tile-bg: #0d0d0d;
+  --tile-line: rgb(244 151 74 / 0.28);
+  --tile-large-bg: #0d0d0d;
+  --tile-large-line: rgb(244 151 74 / 0.28);
+  --new-chat-bg: linear-gradient(180deg, #262626 0%, #1e1e1e 100%);
+  --new-chat-line: #2c2c2c;
+  --new-chat-shadow: inset 0 -6px 14px -8px rgb(240 140 70 / 0.55);
+  --new-chat-fg: #f6a052;
+  --new-chat-fg-hover: #ffb877;
+
+  /* The message box and its buttons. */
+  --composer-bg: rgb(18 18 18 / 0.86);
+  --composer-line: #2a2a2a;
+  --composer-focus-line: #4a4a4a;
+  --composer-shadow: 0 20px 50px rgb(0 0 0 / 0.45);
+  --composer-button: #1c1c1c;
+  --composer-button-line: #232323;
+  --send-bg: #ffffff;
+  --send-fg: #111111;
+
+  /* The bottom card in the sidebar. */
+  --side-card-bg:
+    radial-gradient(
+      ellipse 150px 170px at 0px calc(100% - 9px),
+      rgb(246 150 70 / 0.95) 0%,
+      rgb(214 110 45 / 0.55) 40%,
+      rgb(120 60 25 / 0) 100%
+    ),
+    #1a1a1a;
+  --side-card-line: #2a2a2a;
+  --side-card-text: #d4d4d4;
+  --side-card-main-bg: #ffffff;
+  --side-card-main-fg: #111111;
+  --side-card-button-bg: rgb(20 20 20 / 0.55);
+  --side-card-button-line: rgb(255 255 255 / 0.16);
+  --side-card-button-fg: #f2f2f2;
+  --side-card-tag: rgb(255 255 255 / 0.14);
+  --side-card-tag-fg: #e6e6e6;
+
+  --avatar-bg: linear-gradient(145deg, #8fa0c9, #2e3a5c);
+  --avatar-line: rgb(255 255 255 / 0.65);
+  --avatar-fg: #ffffff;
+  --sparkle: #f7d36a;
 
   --ok: #4ade80;
   --bad: #f87171;
@@ -73,21 +169,165 @@
   --note-line: #78591c;
 
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+  --scrim: rgb(0 0 0 / 0.55);
 
   color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  /* Warm ochre and champagne cream, with ivory, sand, muted peach, golden amber and espresso. */
+  --page:
+    radial-gradient(ellipse 900px 600px at 90% 100%, #dcc2a2 0%, rgb(220 194 162 / 0) 70%),
+    radial-gradient(ellipse 800px 500px at 0% 100%, #e2cfb7 0%, rgb(226 207 183 / 0) 70%),
+    linear-gradient(180deg, #efe3d2 0%, #e6d5bf 100%);
+  --page-solid: #e8dac6;
+  --frame: #f8f0e4;
+  --frame-shadow: 0 30px 80px rgb(110 72 36 / 0.18);
+  --sidebar: #fffaf2;
+  --sidebar-line: #eadcc8;
+
+  --glow:
+    radial-gradient(
+      ellipse 360px 300px at calc(100% - 47px) 30px,
+      rgb(245 196 150 / 0.85) 0%,
+      rgb(236 178 112 / 0.45) 40%,
+      rgb(236 178 112 / 0) 100%
+    ),
+    radial-gradient(
+      ellipse 470px 330px at calc(100% - 427px) 170px,
+      rgb(226 160 80 / 0.55) 0%,
+      rgb(214 150 70 / 0.32) 45%,
+      rgb(200 140 70 / 0.08) 80%,
+      rgb(248 240 228 / 0) 100%
+    ),
+    radial-gradient(
+      ellipse 260px 220px at calc(100% - 97px) 380px,
+      rgb(230 190 140 / 0.25) 0%,
+      rgb(248 240 228 / 0) 100%
+    );
+  --glow-fade: linear-gradient(180deg, rgb(248 240 228 / 0) 0%, #f8f0e4 30%);
+  --glow-soft: 0.5;
+  --reading-bg: #fffcf7;
+  --glow-reading: 0.12;
+  --placeholder: #efe4d4;
+  --scrollbar-thumb: #dcc7aa;
+  --scrollbar-thumb-hover: #c4a37b;
+
+  --bg: #f8f0e4;
+  --bg-subtle: #f4e9da;
+  --surface: #fffaf3;
+  --surface-hover: #f4e9da;
+  --surface-active: #f1e3cf;
+  --card-line: #eadcc8;
+  --line: #eadcc8;
+  --line-strong: #d9c3a5;
+  --fg: #2b1d14;
+  --fg-soft: #4a3729;
+  --fg-muted: #5a4535;
+  --fg-faint: #6b5444;
+  --heading-soft: #5a4535;
+  --group-fg: #3a2a1e;
+  --label-fg: #7a6250;
+  --sidebar-icon: #8a7360;
+
+  --nav-fg: #2b1d14;
+  --nav-fg-active: #2b1d14;
+  --nav-line: linear-gradient(90deg, rgb(43 29 20 / 0) 0%, #2b1d14 50%, rgb(43 29 20 / 0) 100%);
+  --tips-bg: rgb(255 250 242 / 0.6);
+  --tips-fg: #8a4f15;
+
+  --accent: #b5651d;
+  --accent-fg: #fff8ee;
+  --accent-hover: #8a4a0e;
+  --accent-text: #8a4a0e;
+  --accent-soft: #f6e4cf;
+  --accent-line: #e6c59c;
+  --ring: #8a4a0e;
+  /* A dark espresso tile with the same orange mark and a slightly lighter espresso line. */
+  --logo-stroke: #f4974a;
+  --tile-bg: #2b1d14;
+  --tile-line: #4a3424;
+  --tile-large-bg: #2b1d14;
+  --tile-large-line: #4a3424;
+  --new-chat-bg: linear-gradient(180deg, #eadcc8 0%, #ecdcc6 100%);
+  --new-chat-line: #e3cfb5;
+  --new-chat-shadow: inset 0 -6px 14px -8px rgb(214 140 60 / 0.45);
+  --new-chat-fg: #8a4a0e;
+  --new-chat-fg-hover: #5c3006;
+
+  --composer-bg: rgb(255 250 242 / 0.92);
+  --composer-line: #e6d6c0;
+  --composer-focus-line: #c9a47a;
+  --composer-shadow: 0 20px 50px rgb(110 72 36 / 0.12);
+  --composer-button: #f4e9da;
+  --composer-button-line: #f1e3cf;
+  --send-bg: #2b1d14;
+  --send-fg: #fff8ee;
+
+  --side-card-bg:
+    radial-gradient(
+      ellipse 150px 170px at 0px calc(100% - 9px),
+      rgb(238 170 96 / 0.75) 0%,
+      rgb(236 190 130 / 0.4) 40%,
+      rgb(230 190 140 / 0) 100%
+    ),
+    #fbf1e4;
+  --side-card-line: #e6d6c0;
+  --side-card-text: #5e4a3b;
+  --side-card-main-bg: #2b1d14;
+  --side-card-main-fg: #fff8ee;
+  --side-card-button-bg: rgb(255 250 242 / 0.7);
+  --side-card-button-line: rgb(90 60 30 / 0.18);
+  --side-card-button-fg: #2b1d14;
+  --side-card-tag: rgb(90 60 30 / 0.1);
+  --side-card-tag-fg: #3a2a1e;
+
+  --avatar-bg: linear-gradient(145deg, #d9a066, #8a5220);
+  --avatar-line: rgb(43 29 20 / 0.25);
+  --avatar-fg: #080503;
+  --sparkle: #d39a2c;
+
+  --ok: #3f7a2a;
+  --bad: #b3261e;
+  --danger-text: #9f1d14;
+  --danger-soft: #fbe9e1;
+  --danger-line: #efc2b4;
+  --danger-solid: #9f1d14;
+  --danger-solid-hover: #7f170f;
+  --note-text: #7a4708;
+  --note-line: #e6c59c;
+
+  --shadow: 0 1px 2px rgb(110 72 36 / 0.06), 0 8px 24px rgb(110 72 36 / 0.1);
+  --scrim: rgb(43 29 20 / 0.35);
+
+  color-scheme: light;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-bg-subtle: var(--bg-subtle);
+  --color-frame: var(--frame);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-line: var(--sidebar-line);
   --color-surface: var(--surface);
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
+  --color-card-line: var(--card-line);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
   --color-fg-muted: var(--fg-muted);
   --color-fg-faint: var(--fg-faint);
+  --color-heading-soft: var(--heading-soft);
+  --color-group-fg: var(--group-fg);
+  --color-label-fg: var(--label-fg);
+  --color-avatar-fg: var(--avatar-fg);
+  --color-sidebar-icon: var(--sidebar-icon);
+  --color-nav-fg: var(--nav-fg);
+  --color-nav-fg-active: var(--nav-fg-active);
+  --color-tips-bg: var(--tips-bg);
+  --color-tips-fg: var(--tips-fg);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-hover: var(--accent-hover);
@@ -95,6 +335,23 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-line: var(--accent-line);
   --color-ring: var(--ring);
+  --color-logo-stroke: var(--logo-stroke);
+  --color-composer: var(--composer-bg);
+  --color-composer-line: var(--composer-line);
+  --color-composer-button: var(--composer-button);
+  --color-composer-button-line: var(--composer-button-line);
+  --color-send: var(--send-bg);
+  --color-send-fg: var(--send-fg);
+  --color-side-card-line: var(--side-card-line);
+  --color-side-card-text: var(--side-card-text);
+  --color-side-card-main: var(--side-card-main-bg);
+  --color-side-card-main-fg: var(--side-card-main-fg);
+  --color-side-card-button: var(--side-card-button-bg);
+  --color-side-card-button-line: var(--side-card-button-line);
+  --color-side-card-button-fg: var(--side-card-button-fg);
+  --color-side-card-tag: var(--side-card-tag);
+  --color-side-card-tag-fg: var(--side-card-tag-fg);
+  --color-sparkle: var(--sparkle);
   --color-ok: var(--ok);
   --color-bad: var(--bad);
   --color-danger-text: var(--danger-text);
@@ -104,8 +361,14 @@
   --color-danger-solid-hover: var(--danger-solid-hover);
   --color-note-text: var(--note-text);
   --color-note-line: var(--note-line);
+  --color-scrim: var(--scrim);
   --shadow-soft: var(--shadow);
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --shadow-composer: var(--composer-shadow);
+  --shadow-frame: var(--frame-shadow);
+  --shadow-new-chat: var(--new-chat-shadow);
+  --font-sans:
+    var(--font-outfit), system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
 }
 
 @layer base {
@@ -114,11 +377,19 @@
     height: 100%;
   }
 
+  html {
+    background: var(--page-solid);
+    /* Phones turned sideways keep the text size the page sets. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   body {
-    background: var(--bg);
+    background: var(--page);
     color: var(--fg);
     font-family: var(--font-sans);
     font-size: 15px;
+    font-weight: 400;
     line-height: 1.6;
   }
 
@@ -128,8 +399,274 @@
     outline-offset: 2px;
   }
 
+  /* After a mouse click or a tap, a control that gets focus, or that the page
+     moves focus to, shows no ring. Text fields keep it while typing. The ring
+     comes back with the next key press. */
+  [data-input="pointer"] :focus-visible:not(input, textarea, select, [contenteditable="true"]) {
+    outline: none;
+  }
+
+  /* Controls answer a press at once, and hover changes take about 150 ms. */
+  :where(a, button, summary, [role="button"], [role="menuitem"], [role="radio"]) {
+    transition-property: color, background-color, border-color, opacity, box-shadow, transform;
+    transition-duration: 150ms;
+    transition-timing-function: ease;
+  }
+
+  :where(a, button, summary, [role="button"], [role="menuitem"], [role="radio"]):active:not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    transform: scale(0.97);
+    opacity: 0.8;
+    transition-duration: 0ms;
+  }
+
   ::selection {
-    background: color-mix(in oklab, var(--accent) 25%, transparent);
+    background: color-mix(in oklab, var(--accent) 35%, transparent);
+  }
+}
+
+@layer components {
+  /* The glow behind the main area. Softer once a conversation has messages. */
+  .app-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--glow);
+    transition: opacity 300ms ease;
+  }
+
+  .app-glow-fade {
+    position: absolute;
+    top: 400px;
+    left: 300px;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    background: var(--glow-fade);
+    transition: opacity 300ms ease;
+  }
+
+  .app-glow-layer[data-glow="soft"] .app-glow {
+    opacity: var(--glow-soft);
+  }
+
+  /* The reading surface fades in under the glow while a conversation is open. */
+  .app-reading {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--reading-bg);
+    opacity: 0;
+    transition: opacity 300ms ease;
+  }
+
+  .app-glow-layer[data-glow="reading"] .app-reading {
+    opacity: 1;
+  }
+
+  .app-glow-layer[data-glow="reading"] .app-glow {
+    opacity: var(--glow-reading);
+  }
+
+  .app-glow-layer[data-glow="reading"] .app-glow-fade {
+    opacity: 0;
+  }
+
+  /* Thin scrollbars in the theme's colours. Browsers that cannot style
+     scrollbars keep their own. */
+  .thin-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  .thin-scrollbar:hover {
+    scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .thin-scrollbar::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .thin-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .thin-scrollbar::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 8px;
+      background: var(--scrollbar-thumb) padding-box;
+    }
+
+    .thin-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: var(--scrollbar-thumb-hover) padding-box;
+    }
+  }
+
+  /* On phones the list of every conversation rises from the bottom as a sheet. */
+  @media (max-width: 767.98px) {
+    .panel-sheet {
+      animation: sheet-in 200ms ease-out;
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  /* Settings rises a little from the sidebar card as it opens. */
+  .settings-rise {
+    animation: settings-rise 150ms ease-out;
+  }
+
+  /* A Settings page slides in from the right; going back slides the list in from the left. */
+  .settings-page-in {
+    animation: settings-page-in 180ms ease-out;
+  }
+
+  .settings-page-back {
+    animation: settings-page-back 180ms ease-out;
+  }
+
+  @keyframes settings-page-in {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+
+  @keyframes settings-page-back {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-page-in,
+    .settings-page-back {
+      animation: none;
+    }
+  }
+
+  @keyframes settings-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  /*
+   * Full-height layouts follow the visible part of the window on phones, where
+   * the browser's bars come and go. Browsers without dynamic viewport units
+   * use the plain window height. While the on-screen keyboard is up, the app
+   * sets --visible-height so the message box stays above it.
+   */
+  .app-height {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .app-height[data-keyboard] {
+    height: var(--visible-height);
+  }
+
+  .dialog-height {
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+  }
+
+  /* Clips the frame without letting it be scrolled; older browsers hide instead. */
+  .frame-clip {
+    overflow: hidden;
+    overflow: clip;
+  }
+
+  /* The home heading: two lines from 768 px up, sized to the column it sits in. */
+  .home-heading {
+    font-size: clamp(27px, calc(22px + 1.2vw), 35px);
+  }
+
+  @media (min-width: 768px) {
+    .home-heading-line {
+      white-space: nowrap;
+    }
+
+    @supports (font-size: 1cqi) {
+      .home-heading {
+        font-size: clamp(24px, 5.4cqi, 35px);
+      }
+    }
+  }
+
+  /*
+   * The greeting stays hidden, with its line kept, until the profile has
+   * arrived, so the name never pushes the words aside. From 768 px up a long
+   * name is shortened, so the line still fits.
+   */
+  .greeting {
+    opacity: 0;
+    transition: opacity 260ms ease-out;
+  }
+
+  .greeting[data-shown] {
+    opacity: 1;
+  }
+
+  @media (min-width: 768px) {
+    .greeting-name {
+      display: inline-block;
+      max-width: 5em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      vertical-align: bottom;
+    }
+  }
+
+  /* Grey bars that stand in for text while it loads. */
+  .placeholder-line {
+    border-radius: 6px;
+    background: var(--placeholder);
+    animation: placeholder-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes placeholder-pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+
+  /* On phones the glow keeps its shape at a smaller size. */
+  @media (max-width: 767.98px) {
+    .app-glow-layer {
+      transform: scale(0.55);
+      transform-origin: top left;
+      width: calc(100% / 0.55);
+      height: calc(100% / 0.55);
+    }
+  }
+
+  .new-chat-button {
+    background: var(--new-chat-bg);
+    box-shadow: var(--new-chat-shadow);
+  }
+
+  .side-card {
+    background: var(--side-card-bg);
+  }
+
+  .avatar {
+    background: var(--avatar-bg);
+  }
+
+  .nav-underline {
+    background: var(--nav-line);
   }
 }
 
@@ -158,16 +695,37 @@
   animation-delay: 0.3s;
 }
 
+/*
+ * On touch screens text fields use at least 16 px text, so phones do not zoom
+ * in when one is tapped. Outside any layer, so it wins over the size classes.
+ */
+@media (hover: none), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .thinking-dot {
     animation: none;
     opacity: 0.6;
   }
 
+  .placeholder-line {
+    animation: none;
+  }
+
+  :where(a, button, summary, [role="button"], [role="menuitem"], [role="radio"]):active {
+    transform: none;
+  }
+
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }

@@ -3,7 +3,9 @@
 import { type KeyboardEvent, useEffect, useRef, useSyncExternalStore } from "react";
 
 import { MonitorIcon, MoonIcon, SunIcon } from "@/components/icons";
+import { nextIndex } from "@/lib/menu-keys";
 import {
+  DEFAULT_THEME_CHOICE,
   THEME_CHOICES,
   THEME_STORAGE_KEY,
   type ThemeChoice,
@@ -12,10 +14,10 @@ import {
   saveThemeChoice,
 } from "@/lib/theme";
 
-const options: Record<ThemeChoice, { label: string; Icon: typeof SunIcon }> = {
-  system: { label: "System", Icon: MonitorIcon },
-  light: { label: "Light", Icon: SunIcon },
-  dark: { label: "Dark", Icon: MoonIcon },
+const options: Record<ThemeChoice, { label: string; hint: string; Icon: typeof SunIcon }> = {
+  dark: { label: "Dark", hint: "The default", Icon: MoonIcon },
+  light: { label: "Light", hint: "Warm and bright", Icon: SunIcon },
+  system: { label: "System", hint: "Follows your device", Icon: MonitorIcon },
 };
 
 const listeners = new Set<() => void>();
@@ -36,19 +38,9 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** System, Light and Dark as a radio group. Arrow keys move between them. */
-export function ThemeSwitch() {
-  // The server does not know the saved choice and renders "System"; the script
-  // in <head> has already applied the theme, and the switch catches up after
-  // hydration.
-  const choice = useSyncExternalStore(subscribe, readThemeChoice, () => "system" as const);
-  const buttons = useRef<Record<ThemeChoice, HTMLButtonElement | null>>({
-    system: null,
-    light: null,
-    dark: null,
-  });
-
-  // While "System" is chosen, follow the system setting as it changes.
+/** Keeps the page in step with the system setting while "System" is chosen. */
+export function useFollowSystemTheme() {
+  const choice = useSyncExternalStore(subscribe, readThemeChoice, () => DEFAULT_THEME_CHOICE);
   useEffect(() => {
     if (choice !== "system") {
       return;
@@ -58,6 +50,19 @@ export function ThemeSwitch() {
     query.addEventListener("change", follow);
     return () => query.removeEventListener("change", follow);
   }, [choice]);
+}
+
+/** Dark, Light and System as a radio group. Arrow keys move between them. */
+export function ThemeSwitch() {
+  // The server does not know the saved choice and renders the default; the
+  // script in <head> has already applied the theme, and the switch catches up
+  // after hydration.
+  const choice = useSyncExternalStore(subscribe, readThemeChoice, () => DEFAULT_THEME_CHOICE);
+  const buttons = useRef<Record<ThemeChoice, HTMLButtonElement | null>>({
+    dark: null,
+    light: null,
+    system: null,
+  });
 
   function choose(next: ThemeChoice, focus = false) {
     saveThemeChoice(next);
@@ -69,17 +74,7 @@ export function ThemeSwitch() {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const index = THEME_CHOICES.indexOf(choice);
-    let next: number | null = null;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      next = (index + 1) % THEME_CHOICES.length;
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      next = (index - 1 + THEME_CHOICES.length) % THEME_CHOICES.length;
-    } else if (event.key === "Home") {
-      next = 0;
-    } else if (event.key === "End") {
-      next = THEME_CHOICES.length - 1;
-    }
+    const next = nextIndex(event.key, THEME_CHOICES.indexOf(choice), THEME_CHOICES.length, "both");
     if (next !== null) {
       event.preventDefault();
       choose(THEME_CHOICES[next], true);
@@ -89,12 +84,12 @@ export function ThemeSwitch() {
   return (
     <div
       role="radiogroup"
-      aria-label="Theme"
+      aria-labelledby="theme-label"
       onKeyDown={onKeyDown}
-      className="flex items-center rounded-lg border border-line bg-bg-subtle p-0.5"
+      className="flex flex-col gap-1"
     >
       {THEME_CHOICES.map((value) => {
-        const { label, Icon } = options[value];
+        const { label, hint, Icon } = options[value];
         const checked = value === choice;
         return (
           <button
@@ -105,15 +100,27 @@ export function ThemeSwitch() {
             type="button"
             role="radio"
             aria-checked={checked}
-            aria-label={`${label} theme`}
-            title={`${label} theme`}
             tabIndex={checked ? 0 : -1}
             onClick={() => choose(value)}
-            className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-              checked ? "bg-surface text-fg shadow-soft" : "text-fg-faint hover:text-fg"
+            className={`flex items-center gap-3 rounded-[12px] border px-3 py-2 text-left transition-colors ${
+              checked
+                ? "border-accent-line bg-accent-soft text-fg"
+                : "border-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"
             }`}
           >
-            <Icon size={15} />
+            <Icon size={17} className={checked ? "text-accent-text" : ""} />
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="text-sm font-medium">{label}</span>
+              <span className="text-xs text-fg-faint">{hint}</span>
+            </span>
+            <span
+              aria-hidden="true"
+              className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                checked ? "border-accent-text" : "border-line-strong"
+              }`}
+            >
+              {checked && <span className="h-2 w-2 rounded-full bg-accent-text" />}
+            </span>
           </button>
         );
       })}

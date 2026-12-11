@@ -33,3 +33,15 @@ Build repeatable tests for extraction quality and retrieval relevance. Add trace
 ## Stage 8: Deployment and v1.0.0
 
 Package the services for a repeatable deployment and choose where to host them. Tag v1.0.0 once the full memory flow works and is documented.
+
+## After v1
+
+Each item has its own issue.
+
+1. Public API with access keys (issue #22).
+2. Image creation in chat (issue #23).
+3. Fine-tune a model on a user's own data (issue #24).
+4. Paid plan with billing (issue #25).
+5. Installable web app (issue #28).
+6. Mobile apps for iPhone, iPad and Android (issue #29).
+7. Desktop apps for Mac and Windows (issue #30).

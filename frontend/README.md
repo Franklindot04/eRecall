@@ -4,30 +4,88 @@ This folder holds the eRecall client application, built with Next.js, TypeScript
 
 ## Layout
 
-Every page has the same frame: a sidebar on the left, a header at the top, and the page below the header.
+Every page sits in the same frame, with the sidebar inside it on the left, a top bar on the right, and the page below the top bar. From 1024 px up the frame is rounded and floats on a dark brown page with a shadow around it; below 1024 px it fills the whole window, with no outer margin, rounded corners or shadow. The glow stays at every width. The type is Outfit, loaded with `next/font/google`, so it is downloaded when the app is built and served by the app itself.
 
-1. The sidebar shows the eRecall mark and name, a "New conversation" button, a search box that filters conversation titles, and the conversations grouped as Today, Yesterday, Previous 7 days and Older by their last message. The open conversation is marked with the accent colour.
-2. Each conversation has a small menu, opened with its "..." button, that holds Delete. Delete asks for confirmation in place, with a second "Delete" and a "Cancel", and says that the memories from that conversation are deleted too. Deleting the open conversation returns to a draft.
-3. On wide screens the sidebar can be collapsed with the button next to the name, and opened again from the header.
-4. Below 768 px the sidebar is a drawer. The menu button in the header opens it and moves focus into it. Escape, a click outside it, or choosing a conversation closes it, and focus goes back to the menu button. While it is open, Tab stays inside it and the rest of the page cannot be reached.
-5. The header has the Chat and Memories links, a small dot for the backend status (green when `/health` answers, red when it does not, with the text read out to screen readers), and the theme switch.
+1. The sidebar shows the eRecall logo tile and name, a search button, a "New Chat" button, the "Features" section with Chat and Memories, the most recent conversations under "Recent", a "View all" button with the total count, and a card at the bottom. The open conversation has a small accent bar.
+2. How many recent conversations it lists follows the sidebar's height: the list fills at most about half of the sidebar, and shows at least 5 when there are that many. A clear gap separates it from "View all", and the list never runs under the card. While Settings is open from 768 px up, the room the panel takes comes off the list first, which keeps at least 3 rows; below that the panel gets shorter instead, so it never covers "View all" or the list. In short windows the sidebar gives up its extras step by step, so the list and Settings keep their room: first the logo on the card, then the Features section and the card's sentence, and in very short windows the card's heading and Upgrade. On touch screens from 768 px up that are shorter than 960 px, the Features section is left out too, as the top bar already links to both pages.
+3. "View all" and the search button open a dialog in the middle of the window with every conversation, grouped as Today, Yesterday, Previous 7 days and Older by their last message, and a search box that keeps the titles holding every word you type. Each row has the same menu and Delete as in the sidebar, and the list scrolls inside the dialog. Down from the search box goes to the first conversation, Up and Down move between them, and Enter opens one, which closes the dialog. Escape first empties the search box, then closes the dialog; focus stays inside it while it is open and goes back to the button that opened it. Below 768 px it is a full-screen sheet.
+4. Each conversation has a small menu, opened with its "..." button, that holds Delete. Delete asks for confirmation in place, with a second "Delete" and a "Cancel", and says that the memories from that conversation are deleted too. Deleting the open conversation returns to a draft.
+5. The card at the bottom says eRecall runs in local mode and that memories are kept in your own database. Its main button opens Settings just above the card; below it, Upgrade, marked "Soon" and not yet available, takes the full width. While Settings is open from 768 px up, the card keeps only its Settings and Upgrade buttons, side by side; the logo, "Local mode" and the sentence come back when Settings closes. Sign-in takes the card's place once there are accounts.
+6. On wide screens the sidebar can be collapsed with the button next to the search button, and opened again from the top bar. Between 768 and 1024 px it starts collapsed, so the page has room; from 1024 px it starts open.
+7. Below 768 px the sidebar is a drawer. The menu button in the top bar opens it and moves focus into it. Escape, a click outside it, or choosing a conversation closes it, and focus goes back to the menu button. While it is open, Tab stays inside it and the rest of the page cannot be reached.
+8. The top bar has Home, Memories and Help, a small dot for the backend status (green when `/health` answers, red when it does not, with the text read out to screen readers), the Tips button and the account button, which shows the initials of your name, or a person icon while no name is set. Only the current page's link is underlined; opening a panel never moves or adds the underline. Home opens the home screen, a new conversation.
+9. Settings is one panel, described in [Settings](#settings). From 768 px up it opens in the lower part of the sidebar, the same width as the card. While it is open the sidebar shows, from the top: the header, "New Chat", the recent conversations, "View all", a gap of at least 16 px, the panel, then the card. The Features section steps aside while it is open. The panel takes at most about half of the sidebar, and it and its pages scroll inside it; it never opens beside the sidebar. It closes with its close button, Escape on the main list, the Settings button again or a click outside it, and focus goes back to the Settings button. Below 768 px it covers the whole screen, with the back and close buttons at the top, inside the screen's safe areas. While the sidebar is hidden or collapsed, and on phones, the account button opens a small menu with Settings and Local profile; Settings then opens the sidebar or drawer with the panel already open, so it always appears in the same place. Help opens a small panel under the top bar with a short guide, the keyboard shortcuts and a link to the docs. Escape or the close button closes a panel and returns focus to the button that opened it, and a click outside closes it too.
+10. Tips opens a menu of suggested prompts; choosing one fills the message box. The account button opens a small panel about the local profile with your name, which becomes the signed-in user once there are accounts.
+11. Below 768 px the top bar keeps the menu button, the logo, the status dot, Tips and the account menu, and Home, Memories and Help move into a "..." menu.
+11. An orange glow sits in the top right of the main area and fades out lower down. It is at full strength on the home screen and softer on the Memories page. On phones it keeps its shape at a smaller size.
+12. An open conversation with messages sits on a calmer reading surface: close to black in the dark theme and close to ivory in the light theme, with the glow faded to a faint hint. Going back to the home screen brings the full glow back. The change is a short fade, skipped when the system asks for reduced motion. The sidebar and the top bar do not change.
+13. The page frame, the sidebar, the top bar and the home screen show at once on first load, before any data arrives. While the conversation list loads, the sidebar shows placeholder rows the size of real ones. The type uses a fallback font sized to match Outfit, so nothing moves when it arrives.
+14. Headings and the home screen scale smoothly with the screen width, and nothing scrolls sideways from 360 px up.
 
 ## Themes
 
-The theme switch offers System, Light and Dark. The choice is saved in browser storage under `erecall-theme`; when storage is blocked it still applies to the open page. A small script in `<head>` applies the saved theme before the first paint, so the page never flashes the wrong theme. With System, the page follows the system setting as it changes.
+Theme, in Settings under General, offers Dark, Light and System. Dark is the default when nothing is saved. The choice is saved in browser storage under `erecall-theme`; when storage is blocked it still applies to the open page. A small script in `<head>` applies the saved theme, or dark, before the first paint, so the page never flashes the wrong theme. With System, the page follows the system setting as it changes.
 
-Colours are CSS variables in `src/app/globals.css`, and both themes set the same names, so components look the same in structure in either theme. The accent colour is defined once, as `--accent`, and every accent shade is mixed from it. It is used for the send button, focus rings, the open conversation, the active tab and the "Every reply" mark. The text colours meet a contrast of at least 4.5:1 against their backgrounds in both themes.
+Every colour is a CSS variable in `src/app/globals.css`. The dark theme is set on `:root` and the light theme on `[data-theme="light"]`, with the same names, so components need no separate style for either theme. The variables cover the page and frame, the sidebar, cards and lines, text, the orange accent and logo tiles, the message box, the sidebar card, the top bar links and the glow.
+
+1. Dark: a black frame on a dark brown page, a near-black sidebar and cards, white and grey text, and an orange accent. The reading surface is a deeper black, `#020202`. The logo tile is near-black, `#0d0d0d`, with a fine warm line in the orange at 28%, so the orange mark is the brightest thing on it.
+2. Light: warm ochre and champagne cream. A sand page around a cream frame, ivory sidebar and cards with sand borders and pills, dark espresso text, ochre for the New Chat label and links, golden amber for the sparkle, and a glow in muted peach and golden amber in the same place as in the dark theme. Main buttons and the send button are espresso with ivory text and icons. The reading surface is a lighter ivory, `#fffcf7`. The logo tile is dark espresso, `#2b1d14`, with the same orange mark, `#f4974a`, and a slightly lighter espresso line, `#4a3424`.
+
+The mark has a contrast of 8.7:1 on the dark tile and 7.3:1 on the espresso tile. Every logo tile follows the theme: in the sidebar, on the home screen, on the sidebar card, next to replies, in the phone top bar and in the profile panel. The tab icon and the home screen icons always use the dark tile.
+
+The reading surface has its own variables, `--reading-bg` and `--glow-reading` (the glow's strength over it), next to the others. Text on it meets a contrast of at least 12:1 in both themes.
+
+Text colours meet a contrast of at least 4.5:1 against their backgrounds in both themes, including the top bar links over the glow.
+
+## Settings
+
+Every item in the Settings panel is described once, in `src/lib/settings-items.ts`: its label, its group, its kind (a page, a toggle, a link or an action), the items it holds if it is a page, and whether it is available. The panel is drawn from that list alone.
+
+1. At the top, a profile row shows your initials, or a person icon, your name or "Add your name", and "Local mode". It opens the Account page, with your name.
+2. General: Name, Theme, Accent colour, Language, Intelligence level, Auto-correct spelling and Haptic feedback.
+3. Notifications.
+4. Preferences: Memory, Custom instructions and Manage memories, which opens the Memories page.
+5. Incognito mode, a toggle on the main list.
+6. Storage: how many conversations and memories you have, Export memories and Delete all conversations. The conversation count opens the dialog with every conversation; the memory count, active and archived, opens the Memories page.
+7. Account: Security and login (Password, Two-factor authentication and Active sessions), Usage and limits, Credits, and Manage accounts (Add account).
+8. Help: Getting started, which opens the docs in a new tab; Contact, which opens your mail app with ajerofranklin_dev@proton.me; and Discord.
+9. At the bottom, Privacy policy and Terms and conditions, then Sign out, set apart.
+
+From 768 px up, each row of the main list keeps to one line. A row's description, such as Incognito mode's or Contact's address, is not shown there; screen readers hear it as the row's description, and descriptions on a page are shown in full. Below 768 px, where the panel covers the whole screen, the rows show their descriptions as before.
+
+Name, Theme, Auto-correct spelling, Manage memories, the Storage counts, Export memories, Getting started and Contact work now. Every other item is dimmed with a "Soon" tag and cannot be changed. It can still be reached with the keyboard, and screen readers hear that it is coming soon and not available yet. A page opens only when something on it works.
+
+A row with ">" opens its page inside the panel. The page slides in, with a back button and its title at the top; with reduced motion it appears without sliding. Back, or Escape, returns to the list with focus on the row that opened the page. On phones, Tab stays inside the panel.
+
+Auto-correct spelling turns the browser's spelling check and auto-correct on or off for the message box and the memory editor. It is on by default and saved in browser storage under `erecall-spelling`; when storage is blocked it still applies to the open page.
+
+### Switching an item on
+
+1. Build what the item does. A page needs only its items. A link needs an `href`. A toggle or an action needs a control in `src/components/settings-controls.tsx`, added to `SETTINGS_CONTROLS` under the item's id.
+2. Set the item's `available` to true in `src/lib/settings-items.ts`. A page becomes available by itself once one of its items is.
+3. Add the id to the list of available items in `src/lib/settings-items.test.ts`.
+
+Nothing else in the panel changes.
+
+### Your name
+
+"Your name" in Settings is saved with `PATCH /profile` when you press Enter, when the field loses focus, or when Settings closes with a change still in it, and a short "Saved" note is read out to screen readers. Line breaks, tabs and other control characters are removed and repeated spaces are collapsed, by the backend, before the name is saved and again before it goes into the reply instruction; what is left must be 1 to 60 characters. The page reads it with `GET /profile` once on load. Until a name is set, the backend has only its placeholder for the local user and the page treats that as no name. When a name is set, the backend adds one short line with it to the instruction sent with each reply; it is never stored as a message.
 
 ## Chat
 
-1. An empty draft shows a welcome screen: a short line about what eRecall does and four suggested prompts. Clicking a prompt fills the message box.
-2. Your messages are on the right in a soft accent bubble. Replies are on the left, without a bubble, next to the eRecall mark, at a comfortable reading width.
-3. While a reply is on its way, three dots show that eRecall is thinking. They hold still when the system asks for reduced motion.
-4. The message box grows with its text up to a limit, then scrolls. Enter sends, Shift+Enter adds a new line, and the send button is disabled while sending or when the box is empty.
-5. A failed reply shows the error with a Retry button. When the backend kept the message and only the reply failed, Retry asks for the reply alone, so the message is stored once. When the backend could not be reached, the message is kept in view and Retry sends it. A conversation that ends with a message without a reply, for example after a reload, shows "This message has no reply yet." with the same Retry.
-6. "Used N memories" is a small chip under a reply. It opens a panel that lists each memory sent, with the "Every reply" mark on the ones sent because of the switch, and a link to the Memories page.
-7. The view scrolls to the newest message, unless you have scrolled up to read.
-8. "New conversation" opens a draft that lives only in the page. It is saved, and shows up in the list, when its first message is sent, so clicking the button again never adds empty conversations. Opening `/?conversation=<id>` shows that conversation, and the address follows the open conversation.
+1. An empty draft is the home screen: the logo tile, a greeting, "What should I remember today?", the message box, and four cards with a "Learn more" link each: Memories you control, Every-reply preferences, Drafts ready to copy and Export your memories. The cards are in two columns, and one on phones.
+2. The greeting's first line follows the time of day on your computer and is picked once per visit, so it does not change while the page is open: "Good morning, Sam", "Good afternoon, Sam" or "Good evening, Sam" most of the time, otherwise "Welcome back, Sam" or "Where shall we start, Sam?", and only the last two between midnight and 5 in the morning. The sparkle follows it. The second line stays "What should I remember today?". From 768 px up a long name is shortened with an ellipsis, so the heading keeps to two lines.
+3. Without a name the first line is "Welcome back", with a small "Add your name" link under the heading that opens Settings in the sidebar, or the drawer on phones, with the name field focused.
+4. The first line stays hidden, with its space kept, until the profile has arrived, then fades in, so nothing moves when the name appears. If the backend has not answered after about a second and a half, it shows without the name.
+5. Your messages are on the right in a warm bubble. Replies are on the left, without a bubble, next to the small logo tile, at a comfortable reading width.
+6. While a reply is on its way, three dots show that eRecall is thinking. They hold still when the system asks for reduced motion.
+7. The message box grows with its text up to a limit, then scrolls. Enter sends, Shift+Enter adds a new line, and the round send button is disabled while sending or when the box is empty. Its "..." menu holds New conversation and Open Memories. After the first message the box moves to the bottom of the page and keeps focus.
+8. A failed reply shows the error with a Retry button. When the backend kept the message and only the reply failed, Retry asks for the reply alone, so the message is stored once. When the backend could not be reached, the message is kept in view and Retry sends it. A conversation that ends with a message without a reply, for example after a reload, shows "This message has no reply yet." with the same Retry.
+9. "Used N memories" is a small chip under a reply. It opens a panel that lists each memory sent, with the "Every reply" mark on the ones sent because of the switch, and a link to the Memories page.
+10. The view scrolls to the newest message, unless you have scrolled up to read.
+11. "New conversation" opens a draft that lives only in the page. It is saved, and shows up in the list, when its first message is sent, so clicking the button again never adds empty conversations. Opening `/?conversation=<id>` shows that conversation, and the address follows the open conversation. Opening `/` starts on the home screen.
+12. Conversations already opened are kept in memory, up to 30. Going back to one shows it at once, then a fresh copy loads quietly from the backend and replaces it only if something changed. Deleting a conversation removes it from memory too.
+13. While a conversation opens, the previous view stays on screen. If it takes longer than 150 ms, placeholder message lines take its place until the messages arrive.
 
 Replies are rendered as Markdown with GitHub-style tables and lists, using react-markdown and remark-gfm. Raw HTML in a reply is not rendered, links open in a new tab, and your own messages stay plain text.
 
@@ -53,34 +111,66 @@ Replies are rendered as Markdown with GitHub-style tables and lists, using react
 5. Inline code and your own messages never get a button.
 6. Draft cards and code blocks always have a Copy button. There is no switch: the model decides which part of a reply is a draft, and leaves it out when the user asks for no copy button.
 
+## Keyboard shortcuts
+
+1. Ctrl+K (Cmd+K on a Mac) opens the dialog with every conversation, with focus in its search box.
+2. Ctrl+Shift+O (Cmd+Shift+O on a Mac) starts a new conversation.
+
+They do nothing while focus is in a text field, so typing is never interrupted; Escape still works there as before. The Help panel lists them with the right keys for the computer in use.
+
 ## Accessibility
 
-1. Every control can be reached and used with the keyboard, and keyboard focus always shows an accent ring.
-2. Icon buttons have labels for screen readers. The theme switch is a radio group, the Memories tabs are a tab list, the conversation menu is a menu, and the drawer is a modal dialog.
+1. Every control can be reached and used with the keyboard, and keyboard focus always shows an accent ring. Tabs, buttons, links and chips show the ring for keyboard focus only, never after a mouse click or a tap, even when the page then moves focus; text fields keep it while you type. The message box is the one exception: when the page puts focus there, on load or after sending, it looks the same as before, and when the user clicks or tabs into it, its border turns a shade darker.
+2. Icon buttons have labels for screen readers. The theme choice is a radio group, the Memories tabs are a tab list, the conversation menu, Tips, the message box menu, the account menu and the phone top bar menu are menus, the Settings, Help and profile panels are dialogs, and the drawer and the dialog with every conversation are modal dialogs.
 3. No browser dialogs are used. Changes are announced to screen readers.
 4. A "Skip to content" link is the first thing focus reaches on every page.
+5. When the system asks for reduced motion, transitions, the fade to and from the reading surface, the pressed effect and the thinking dots and placeholder lines hold still.
+6. Every button and link answers a press at once with a slight shrink and dim, and hover changes take about 150 ms. Nothing waits for the backend before showing that a click was received.
+7. The conversation list, the dialog with every conversation, the chat, the Memories page and the panels have thin scrollbars in the theme's colours. Browsers that cannot style scrollbars keep their own.
+
+## Phones, tablets and other browsers
+
+1. On touch screens, text fields, including the message box, the search boxes and the memory editor, use 16 px text, so phones do not zoom in when one is tapped. Text keeps its size when a phone is turned sideways.
+2. Controls that show only on hover elsewhere, such as a conversation's "..." button and the Copy buttons, are always visible on touch screens.
+3. On touch screens buttons, links, tabs, chips, menu items and conversation rows are at least 44 by 44 px. Links inside a sentence keep their size.
+4. Full-height layouts use dynamic viewport units, which follow the browser's bars as they come and go; browsers without them use the plain window height. On phones the on-screen keyboard shrinks the page, so the message box stays above it.
+5. The page reaches under the notch, rounded corners and home bar, and keeps its content inside the safe areas: the frame below 1024 px, the drawer and the full-screen sheet all leave room for them.
+6. Phones turned sideways and tablets in either direction get the same layout without overlap. In very short windows the home screen leaves out its logo, so the message box stays in view.
+7. From 768 px up the home heading stays on two lines; its size follows the width of the column it sits in.
+8. The tab icon is the drawn logo, with a 32 px PNG for browsers that do not show it, and a 180 px PNG for the iPhone and iPad home screen. Both PNGs are drawn from the same logo mark with the image response built into Next.js. Phone browsers colour their bars with the frame's colour in each theme, and follow the theme chosen in Settings.
+9. Where browsers differ, the app has a fallback: the frame clips its content with `overflow: clip` and falls back to `hidden`; scrollbars use `scrollbar-width` and `scrollbar-color` where supported and the older scrollbar styling elsewhere; dynamic viewport units fall back to the window height; the home heading's size falls back to one based on the window width; and the dialogs move focus themselves rather than relying on the browser. No blur effects or `:has` selectors are used.
 
 ## What is here
 
 1. `src/app/`: the root layout with the theme script, the chat home page, the Memories page in `memories/`, and the colour variables and global styles in `globals.css`.
-2. `src/components/app-shell.tsx`: the page frame, the sidebar's collapsed and drawer states, and where focus goes when they change.
-3. `src/components/sidebar.tsx` and `conversation-item.tsx`: the sidebar, its search and groups, and each conversation with its menu and delete confirmation.
-4. `src/components/conversations-context.tsx`: the conversation list and the open conversation, shared by the sidebar and the chat.
-5. `src/components/site-header.tsx`, `backend-status.tsx` and `theme-switch.tsx`: the header, the status dot and the theme switch.
-6. `src/components/chat.tsx`, `welcome.tsx`, `thinking-indicator.tsx` and `memories-used.tsx`: the chat, the welcome screen, the thinking dots and the memories chip with its panel.
-7. `src/components/memory-list.tsx` and `memory-card.tsx`: the Memories page with its tabs, search and filters, and each memory card.
-8. `src/components/message-markdown.tsx` and `copy-button.tsx`: replies as Markdown, with draft cards, code blocks and their Copy buttons.
-9. `src/components/every-reply-mark.tsx`, `logo-mark.tsx`, `icons.tsx` and `ui.ts`: the "Every reply" mark, the eRecall mark, small inline icons, and shared button and field styles.
-10. `src/components/use-narrow-screen.ts`: tells whether the screen is narrower than 768 px.
-11. `src/lib/api.ts`: the one module that calls the backend. Every request goes through it; components and pages never call `fetch`.
-12. `src/lib/conversations.ts`: titles, date grouping, ordering and search for conversations.
-13. `src/lib/memory-filters.ts`: tab counts, search and type filters for memories.
-14. `src/lib/plain-text.ts`: turns Markdown source into plain text for copying a `draft` card.
-15. `src/lib/theme.ts`: reading, saving and applying the theme, and the script that runs before paint.
-16. `src/lib/errors.ts` and `config.ts`: error text for failed requests, and `NEXT_PUBLIC_API_URL`.
-17. `src/lib/*.test.ts`: unit tests for the helpers, run with Vitest.
-18. `package.json`, `package-lock.json` and `vitest.config.mts`: dependencies, scripts and the test set-up.
-19. `.nvmrc`: the Node.js major version, 26.
+2. `src/app/icon.svg`, `icon1.tsx` and `apple-icon.tsx`, with `src/lib/icon-image.tsx`: the browser tab icon, the logo on its tile, and the PNG tab and home screen icons drawn from the same mark.
+3. `src/components/app-shell.tsx` and `shell-context.tsx`: the page frame with the glow, the sidebar's collapsed and drawer states, where focus goes when they change, and the keyboard shortcuts, and the state the frame shares: the surface behind the chat, the open panel and a prompt picked from Tips.
+4. `src/components/sidebar.tsx`, `sidebar-card.tsx`, `settings-panel.tsx`, `settings-controls.tsx`, `all-conversations.tsx` and `conversation-item.tsx`: the sidebar with its features and recent conversations, the card at the bottom, the Settings panel between "View all" and the card with its pages, the rows and controls of the Settings items, the dialog with every conversation, and each conversation with its menu and delete confirmation.
+5. `src/components/conversations-context.tsx`: the conversation list and the open conversation, shared by the sidebar and the chat.
+6. `src/components/site-header.tsx`, `top-bar-panels.tsx`, `menu-button.tsx`, `backend-status.tsx` and `theme-switch.tsx`: the top bar, the Help and profile panels, the small menus, the status dot and the theme choice.
+7. `src/components/chat.tsx`, `welcome.tsx`, `thinking-indicator.tsx` and `memories-used.tsx`: the chat with its message box, the home screen with its greeting and cards, the thinking dots and the memories chip with its panel.
+8. `src/components/profile-context.tsx` and `name-field.tsx`: the local profile shared by the greeting, the account button and the profile panel, and "Your name" in Settings.
+9. `src/components/memory-list.tsx` and `memory-card.tsx`: the Memories page with its tabs, search and filters, and each memory card.
+10. `src/components/message-markdown.tsx` and `copy-button.tsx`: replies as Markdown, with draft cards, code blocks and their Copy buttons.
+11. `src/components/every-reply-mark.tsx`, `logo-mark.tsx`, `icons.tsx` and `ui.ts`: the "Every reply" mark, the eRecall logo and its tiles, small inline icons, and shared button and field styles.
+12. `src/components/use-narrow-screen.ts`: tells whether the screen is narrower than 768 px.
+13. `src/lib/api.ts`: the one module that calls the backend. Every request goes through it; components and pages never call `fetch`.
+14. `src/lib/conversations.ts` and `history.ts`: titles, date grouping, ordering and search for conversations, how many recent ones fit in the sidebar, and the grouped search in the dialog with every conversation.
+15. `src/lib/memory-filters.ts`: tab counts, search and type filters for memories.
+16. `src/lib/plain-text.ts`: turns Markdown source into plain text for copying a `draft` card.
+17. `src/lib/theme.ts`: reading, saving and applying the theme, the dark default, and the script that runs before paint.
+18. `src/lib/menu-keys.ts`: which item the arrow keys, Home and End move to in menus and the theme choice.
+19. `src/lib/docs.ts`: links to the documentation.
+20. `src/lib/conversation-cache.ts`: the conversations kept in memory, and the check for whether a fresh copy changed anything.
+21. `src/lib/shortcuts.ts`: the keyboard shortcuts, which key presses they answer to, and when they wait because someone is typing.
+22. `src/lib/greeting.ts`: the greeting on the home screen, picked once per visit from the time of day.
+23. `src/lib/settings-items.ts`: every Settings item, its group and kind, and whether it is available.
+24. `src/lib/spelling.ts`, with `src/components/use-spelling.ts`: the Auto-correct spelling setting.
+25. `src/lib/export-memories.ts`: downloading the memory export, for the Memories page and Settings.
+26. `src/lib/errors.ts` and `config.ts`: error text for failed requests, and `NEXT_PUBLIC_API_URL`.
+27. `src/lib/*.test.ts`: unit tests for the helpers, run with Vitest.
+28. `package.json`, `package-lock.json` and `vitest.config.mts`: dependencies, scripts and the test set-up.
+29. `.nvmrc`: the Node.js major version, 26.
 
 ## Requirements
 
@@ -105,7 +195,7 @@ npm run test
 npm run build
 ```
 
-`npm run test` runs the unit tests for date grouping, conversation search, memory search and filters, and plain-text copy. CI runs the same commands on every pull request.
+`npm run test` runs the unit tests for date grouping, conversation search, memory search and filters, plain-text copy, the theme default and the script that applies it, menu keys, documentation links, the conversation cache, the keyboard shortcuts, how many recent conversations fit in the sidebar, with Settings open or closed, the search in the dialog with every conversation, the greeting, the Settings list and the spelling setting. CI runs the same commands on every pull request.
 
 ## Configuration
 

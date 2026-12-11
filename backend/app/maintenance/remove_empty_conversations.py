@@ -11,30 +11,19 @@ It is meant for local use. It prints the count only.
 import argparse
 import asyncio
 import logging
-import uuid
 
 from sqlalchemy import delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.db.models import Conversation, Message, User
+from app.db.local_user import find_local_user_id
+from app.db.models import Conversation, Message
 from app.db.session import create_engine, create_session_factory
 from app.observability import setup_logging
 
 
-async def _local_user_id(session: AsyncSession, local_user_name: str) -> uuid.UUID | None:
-    user_id: uuid.UUID | None = await session.scalar(
-        select(User.id)
-        .where(User.display_name == local_user_name)
-        .order_by(User.created_at)
-        .limit(1)
-    )
-    return user_id
-
-
 async def remove_empty_conversations(
     session_factory: async_sessionmaker[AsyncSession],
-    local_user_name: str,
     *,
     dry_run: bool = False,
 ) -> int:
@@ -43,7 +32,7 @@ async def remove_empty_conversations(
     With dry_run, nothing is deleted and the number that would be deleted is returned.
     """
     async with session_factory() as session:
-        user_id = await _local_user_id(session, local_user_name)
+        user_id = await find_local_user_id(session)
         if user_id is None:
             return 0
         empty = (
@@ -68,9 +57,7 @@ async def _main(dry_run: bool) -> int:
     engine = create_engine(settings.require_database_url())
     try:
         session_factory = create_session_factory(engine)
-        return await remove_empty_conversations(
-            session_factory, settings.local_user_name, dry_run=dry_run
-        )
+        return await remove_empty_conversations(session_factory, dry_run=dry_run)
     finally:
         await engine.dispose()
 

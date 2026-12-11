@@ -17,7 +17,7 @@ type ConversationItemProps = {
 
 type MenuPlace = { top: number; right: number };
 
-/** One conversation in the sidebar, with a small menu that holds Delete. */
+/** One conversation in a list, with a small menu that holds Delete. */
 export function ConversationItem({
   conversation,
   isSelected,
@@ -134,7 +134,7 @@ export function ConversationItem({
             setConfirming(false);
           }
         }}
-        className="my-1 flex flex-col gap-2 rounded-lg border border-danger-line bg-danger-soft p-3"
+        className="my-1 flex flex-col gap-2 rounded-[12px] border border-danger-line bg-danger-soft p-3"
       >
         <p className="text-[13px] leading-snug text-danger-text">
           Delete &ldquo;{title}&rdquo;? The memories from it will be deleted too.
@@ -145,7 +145,7 @@ export function ConversationItem({
             ref={cancelButton}
             onClick={() => setConfirming(false)}
             disabled={deleting}
-            className={`${secondaryButton} !py-1 !text-[13px]`}
+            className={`${secondaryButton} !py-1 !text-[13px] touch:min-h-11`}
           >
             Cancel
           </button>
@@ -153,7 +153,7 @@ export function ConversationItem({
             type="button"
             onClick={() => void confirmDelete()}
             disabled={deleting}
-            className={`${dangerButton} !py-1 !text-[13px]`}
+            className={`${dangerButton} !py-1 !text-[13px] touch:min-h-11`}
           >
             {deleting ? "Deleting..." : "Delete"}
           </button>
@@ -164,23 +164,24 @@ export function ConversationItem({
 
   return (
     <div
-      className={`group relative flex items-center rounded-lg transition-colors ${
-        isSelected ? "bg-accent-soft" : "hover:bg-surface-hover"
+      className={`group relative flex items-center rounded-[9px] transition-colors ${
+        isSelected ? "bg-surface-hover" : "hover:bg-surface-hover"
       }`}
     >
       {isSelected && (
         <span
           aria-hidden="true"
-          className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-accent"
+          className="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-full bg-accent"
         />
       )}
       <button
         type="button"
+        data-conversation-open
         onClick={() => onOpen(conversation.id)}
         disabled={disabled}
         aria-current={isSelected ? "true" : undefined}
-        className={`min-w-0 flex-1 truncate rounded-lg py-2 pr-1 pl-3 text-left text-sm disabled:opacity-50 ${
-          isSelected ? "font-medium text-fg" : "text-fg-muted group-hover:text-fg"
+        className={`min-w-0 flex-1 truncate rounded-[9px] pr-1 pl-[11px] text-left text-[14.6px] leading-[35.5px] disabled:opacity-50 touch:leading-[44px] ${
+          isSelected ? "text-fg" : "text-fg-soft group-hover:text-fg"
         }`}
       >
         {title}
@@ -196,7 +197,7 @@ export function ConversationItem({
         aria-controls={menu ? menuId : undefined}
         aria-label={`Options for ${title}`}
         title="Options"
-        className={`mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition-opacity hover:bg-surface-active hover:text-fg focus-visible:opacity-100 disabled:opacity-50 [@media(hover:none)]:opacity-100 ${
+        className={`mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition-opacity hover:bg-surface-active hover:text-fg focus-visible:opacity-100 disabled:opacity-50 touch:mr-0 touch:h-11 touch:w-11 touch:opacity-100 ${
           menu || isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
         }`}
       >
@@ -210,14 +211,14 @@ export function ConversationItem({
           aria-label={`Options for ${title}`}
           onKeyDown={onMenuKeyDown}
           style={{ top: menu.top, right: menu.right }}
-          className="fixed z-50 min-w-40 rounded-lg border border-line bg-surface p-1 shadow-soft"
+          className="fixed z-50 min-w-40 rounded-[14px] border border-line bg-surface p-1 shadow-soft"
         >
           <button
             type="button"
             role="menuitem"
             tabIndex={-1}
             onClick={chooseDelete}
-            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-danger-text hover:bg-danger-soft focus-visible:bg-danger-soft"
+            className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-sm text-danger-text hover:bg-danger-soft focus-visible:bg-danger-soft touch:min-h-11"
           >
             <TrashIcon size={15} />
             Delete

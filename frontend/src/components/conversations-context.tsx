@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { type ConversationSummary, deleteConversation, listConversations } from "@/lib/api";
+import { conversationCache } from "@/lib/conversation-cache";
 import { sortByActivity } from "@/lib/conversations";
 import { errorText } from "@/lib/errors";
 
@@ -79,6 +80,7 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
     } catch (caught) {
       return errorText(caught);
     }
+    conversationCache.delete(id);
     setConversations((items) => items.filter((item) => item.id !== id));
     setSelectedId((current) => (current === id ? null : current));
     return null;

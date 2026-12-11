@@ -13,11 +13,11 @@ import {
   type MemoryFilter,
   type MemoryType,
   deleteMemory,
-  exportMemories,
   listMemories,
   updateMemory,
 } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { downloadMemoriesExport } from "@/lib/export-memories";
 import { countByTab, filterMemories, inTab, toggleType } from "@/lib/memory-filters";
 
 const tabs: { value: MemoryFilter; label: string }[] = [
@@ -28,12 +28,12 @@ const tabs: { value: MemoryFilter; label: string }[] = [
 
 function EmptyState({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-line-strong px-6 py-12 text-center">
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-active text-fg-muted">
+    <div className="flex flex-col items-center rounded-[22px] border border-dashed border-line-strong bg-surface/60 px-6 py-12 text-center">
+      <span className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-[var(--tile-line)] bg-[var(--tile-bg)] text-accent-text">
         <MemoryIcon size={20} />
       </span>
-      <p className="mt-3 text-[15px] font-medium text-fg">{title}</p>
-      <div className="mt-1 max-w-sm text-sm text-fg-muted">{children}</div>
+      <p className="mt-3 text-[18.5px] leading-tight text-fg">{title}</p>
+      <div className="mt-1.5 max-w-sm text-sm text-fg-faint">{children}</div>
     </div>
   );
 }
@@ -160,15 +160,7 @@ export function MemoryList() {
     setExporting(true);
     setError(null);
     try {
-      const { blob, fileName } = await exportMemories();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      await downloadMemoriesExport();
       setNotice("Export downloaded.");
     } catch (caught) {
       setError(errorText(caught));
@@ -219,17 +211,17 @@ export function MemoryList() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex w-full max-w-[761px] flex-col gap-5 px-4 pt-4 pb-10 sm:px-6 md:pt-[clamp(8px,4vh,40px)]">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1
             ref={heading}
             tabIndex={-1}
-            className="rounded text-2xl font-semibold tracking-tight focus:outline-none"
+            className="rounded text-[clamp(28px,calc(24px+0.9vw),35px)] leading-[1.37] font-normal tracking-[-0.2px] focus:outline-none"
           >
             Memories
           </h1>
-          <p className="mt-1 text-sm text-fg-muted">
+          <p className="mt-1 text-[15px] text-fg-muted">
             What eRecall remembers from your conversations.
           </p>
         </div>
@@ -266,16 +258,18 @@ export function MemoryList() {
                 aria-controls="memory-panel"
                 tabIndex={selected ? 0 : -1}
                 onClick={() => chooseTab(option.value)}
-                className={`relative -mb-px flex items-center gap-2 rounded-t-lg border-b-2 px-3 py-2 text-sm transition-colors ${
+                className={`relative -mb-px flex items-center gap-2 rounded-t-[10px] border-b-2 px-3 py-2 text-[15px] transition-colors touch:min-h-11 ${
                   selected
-                    ? "border-accent font-medium text-fg"
+                    ? "border-accent text-fg"
                     : "border-transparent text-fg-muted hover:text-fg"
                 }`}
               >
                 {option.label}
                 <span
                   className={`rounded-full px-1.5 py-px text-xs tabular-nums ${
-                    selected ? "bg-accent-soft text-accent-text" : "bg-surface-active text-fg-muted"
+                    selected
+                      ? "border border-accent-line bg-accent-soft text-accent-text"
+                      : "border border-transparent bg-surface-active text-fg-muted"
                   }`}
                 >
                   {loaded ? counts[option.value] : "-"}
@@ -301,7 +295,7 @@ export function MemoryList() {
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search memories"
               autoComplete="off"
-              className="w-full rounded-lg border border-line bg-surface py-2 pr-3 pl-9 text-sm text-fg placeholder:text-fg-faint"
+              className="h-10 w-full rounded-[12px] border border-line bg-surface pr-3 pl-9 text-sm text-fg placeholder:text-fg-faint touch:h-11"
             />
           </div>
           <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5">
@@ -313,10 +307,10 @@ export function MemoryList() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setTypes((chosen) => toggleType(chosen, value, MEMORY_TYPES))}
-                  className={`rounded-full border px-3 py-1 text-[13px] transition-colors ${
+                  className={`rounded-full border px-3 py-1 text-[13px] transition-colors touch:min-h-11 touch:min-w-11 ${
                     on
-                      ? "border-fg bg-fg text-bg"
-                      : "border-line text-fg-muted hover:border-line-strong hover:text-fg"
+                      ? "border-accent-line bg-accent-soft text-accent-text"
+                      : "border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg"
                   }`}
                 >
                   {typeLabels[value]}
@@ -334,7 +328,7 @@ export function MemoryList() {
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-danger-line bg-danger-soft px-4 py-2.5 text-sm text-danger-text"
+          className="rounded-[14px] border border-danger-line bg-danger-soft px-4 py-2.5 text-sm text-danger-text"
         >
           {error}
         </p>
@@ -356,7 +350,7 @@ export function MemoryList() {
               {visible.map((memory) => (
                 <li
                   key={memory.id}
-                  className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5"
+                  className="rounded-[22px] border border-card-line bg-surface p-4 sm:px-6 sm:py-5"
                 >
                   <MemoryCard
                     memory={memory}

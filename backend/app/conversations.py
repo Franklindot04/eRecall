@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.chat import draft_system_message
-from app.db.models import Conversation, Memory, Message, MessageRole
+from app.db.models import Conversation, Memory, Message, MessageRole, User
 from app.dependencies import (
     EmbedderDep,
     LocalUserDep,
@@ -28,6 +28,7 @@ from app.memory import (
     retrieve_memories,
 )
 from app.observability.metrics import memories_used, replies_sent, reply_duration, tracer
+from app.profile import name_or_none
 from app.providers import ChatMessage, ProviderError
 from app.schemas import (
     MAX_TITLE_LENGTH,
@@ -159,10 +160,11 @@ async def _reply_to_user_message(
     """Ask the provider for a reply to a stored user message, and store the reply.
 
     Used by both sending a message and asking again for a reply. The provider
-    gets, in order: the draft instruction, the related memories as one system
-    message when there are any, and the conversation. Neither system message is
-    stored. When the provider fails, nothing new is stored and the response is
-    502. Once the reply is stored, the conversation's ``updated_at`` is set and
+    gets, in order: the draft instruction, ending with one line that gives the
+    user's name when a name is set, the related memories as one system message
+    when there are any, and the conversation. Neither system message is stored.
+    When the provider fails, nothing new is stored and the response is 502.
+    Once the reply is stored, the conversation's ``updated_at`` is set and
     memory extraction for the user message is scheduled to run after the
     response is sent, with its own database session. The response never waits
     for it.
@@ -185,7 +187,9 @@ async def _reply_to_user_message(
             min_similarity=settings.retrieval_min_similarity,
             every_reply_limit=settings.every_reply_limit,
         )
-        history = [draft_system_message()]
+        user = await session.get(User, user_id)
+        display_name = name_or_none(user, settings.local_user_name) if user else None
+        history = [draft_system_message(display_name)]
         if memories:
             history.append(memory_system_message(memories))
         history += [

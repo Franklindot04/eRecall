@@ -1,11 +1,9 @@
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
-from app.db.models import Conversation, Message
+from app.db.models import Conversation, Message, User
 from app.maintenance.remove_empty_conversations import remove_empty_conversations
 from tests.helpers import local_user_id
-
-LOCAL_USER_NAME = "Local user"
 
 
 async def _add_conversations(app: FastAPI) -> tuple[list[Conversation], list[Conversation]]:
@@ -34,7 +32,7 @@ async def _message_count(app: FastAPI) -> int:
 async def test_removes_only_empty_conversations(app: FastAPI) -> None:
     empty, used = await _add_conversations(app)
 
-    removed = await remove_empty_conversations(app.state.session_factory, LOCAL_USER_NAME)
+    removed = await remove_empty_conversations(app.state.session_factory)
 
     assert removed == len(empty)
     assert await _conversation_ids(app) == {c.id for c in used}
@@ -45,20 +43,30 @@ async def test_dry_run_changes_nothing(app: FastAPI) -> None:
     empty, used = await _add_conversations(app)
     before = await _conversation_ids(app)
 
-    counted = await remove_empty_conversations(
-        app.state.session_factory, LOCAL_USER_NAME, dry_run=True
-    )
+    counted = await remove_empty_conversations(app.state.session_factory, dry_run=True)
 
     assert counted == len(empty)
     assert await _conversation_ids(app) == before
     assert await _message_count(app) == 2
 
 
-async def test_unknown_user_removes_nothing(app: FastAPI) -> None:
-    await _add_conversations(app)
-    before = await _conversation_ids(app)
+async def test_a_renamed_local_user_is_still_found(app: FastAPI) -> None:
+    empty, used = await _add_conversations(app)
+    user_id = await local_user_id(app)
+    async with app.state.session_factory() as session:
+        user = await session.get(User, user_id)
+        assert user is not None
+        original = user.display_name
+        user.display_name = "Sam"
+        await session.commit()
+    try:
+        removed = await remove_empty_conversations(app.state.session_factory)
+    finally:
+        async with app.state.session_factory() as session:
+            await session.execute(
+                update(User).where(User.id == user_id).values(display_name=original)
+            )
+            await session.commit()
 
-    removed = await remove_empty_conversations(app.state.session_factory, "Someone else")
-
-    assert removed == 0
-    assert await _conversation_ids(app) == before
+    assert removed == len(empty)
+    assert await _conversation_ids(app) == {c.id for c in used}

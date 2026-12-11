@@ -1,5 +1,6 @@
 """Fixed system messages sent to the chat provider. None of them is ever stored."""
 
+from app.names import clean_display_name
 from app.providers import ChatMessage
 
 DRAFT_INSTRUCTION = """\
@@ -26,6 +27,21 @@ fenced code blocks with a language. If the user asks for no copy button, or says
 not want their text in a copy box, write the text as normal Markdown without a draft block."""
 
 
-def draft_system_message() -> ChatMessage:
-    """The instruction about draft blocks, sent first on every chat request."""
-    return ChatMessage(role="system", content=DRAFT_INSTRUCTION)
+def name_line(display_name: str) -> str:
+    """One short line that tells the provider the user's name.
+
+    The name is cleaned first, so it can never add a line of its own.
+    """
+    return f"The user's name is {clean_display_name(display_name)}."
+
+
+def draft_system_message(display_name: str | None = None) -> ChatMessage:
+    """The instruction sent first on every chat request.
+
+    It holds the guidance about draft blocks and, only when the user has set a
+    name, one line with that name at the end.
+    """
+    content = DRAFT_INSTRUCTION
+    if display_name and clean_display_name(display_name):
+        content += "\n\n" + name_line(display_name)
+    return ChatMessage(role="system", content=content)
