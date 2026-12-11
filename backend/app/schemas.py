@@ -57,6 +57,7 @@ class MessageRead(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     model_name: str | None
+    stopped: bool
     created_at: datetime
 
 

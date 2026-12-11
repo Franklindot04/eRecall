@@ -16,6 +16,7 @@ An Architecture Decision Record (ADR) captures one decision that shapes the proj
 10. [ADR 0010: Reconcile New Memories and Let Users Control Them](0010-reconcile-new-memories-and-let-users-control-them.md)
 11. [ADR 0011: Evaluate Memory Quality and Trace Without Content](0011-evaluate-memory-quality-and-trace-without-content.md)
 12. [ADR 0012: Send Reply Preferences with Every Reply](0012-send-reply-preferences-with-every-reply.md)
+13. [ADR 0013: Stream Replies with Server-Sent Events](0013-stream-replies-with-server-sent-events.md)
 
 ## Writing a new ADR
 

@@ -1,5 +1,6 @@
 """FastAPI application for eRecall."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -53,8 +54,12 @@ def create_app(
     engine = create_engine(settings.require_database_url())
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(running: FastAPI) -> AsyncIterator[None]:
         yield
+        # Streamed replies still being written or stored get a short while to finish.
+        tasks: set[asyncio.Task[None]] = running.state.reply_tasks
+        if tasks:
+            await asyncio.wait(tasks, timeout=10)
         await engine.dispose()
         if telemetry is not None:
             telemetry.shutdown()
@@ -63,6 +68,8 @@ def create_app(
     application.state.settings = settings
     application.state.engine = engine
     application.state.session_factory = create_session_factory(engine)
+    # Tasks writing streamed replies. Each removes itself when it ends.
+    application.state.reply_tasks = set()
     application.state.vector_store = vector_store or build_vector_store(
         settings, application.state.session_factory
     )

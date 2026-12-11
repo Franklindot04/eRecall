@@ -9,6 +9,7 @@ function message(id: string, content = `Message ${id}`): Message {
     role: "user",
     content,
     model_name: null,
+    stopped: false,
     created_at: "earlier",
   };
 }

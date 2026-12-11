@@ -15,7 +15,7 @@ def _config(database_url: str) -> Config:
     return config
 
 
-async def _memory_column(database_url: str, name: str) -> tuple[str, str, str] | None:
+async def _column(database_url: str, table: str, name: str) -> tuple[str, str, str] | None:
     engine = create_async_engine(database_url)
     try:
         async with engine.connect() as connection:
@@ -24,14 +24,18 @@ async def _memory_column(database_url: str, name: str) -> tuple[str, str, str] |
                     text(
                         "SELECT data_type, is_nullable, column_default "
                         "FROM information_schema.columns "
-                        "WHERE table_name = 'memories' AND column_name = :name"
+                        "WHERE table_name = :table AND column_name = :name"
                     ),
-                    {"name": name},
+                    {"table": table, "name": name},
                 )
             ).one_or_none()
             return None if row is None else (row[0], row[1], row[2])
     finally:
         await engine.dispose()
+
+
+async def _memory_column(database_url: str, name: str) -> tuple[str, str, str] | None:
+    return await _column(database_url, "memories", name)
 
 
 async def _revision(database_url: str) -> str:
@@ -46,7 +50,7 @@ async def _revision(database_url: str) -> str:
         await engine.dispose()
 
 
-HEAD = "0005"
+HEAD = "0006"
 BOOLEAN_FALSE = ("boolean", "NO", "false")
 
 
@@ -82,3 +86,23 @@ def test_migration_0005_upgrades_and_downgrades(test_database_url: str) -> None:
 
     assert asyncio.run(_revision(test_database_url)) == HEAD
     assert asyncio.run(_memory_column(test_database_url, column)) == BOOLEAN_FALSE
+
+
+def test_migration_0006_upgrades_and_downgrades(test_database_url: str) -> None:
+    config = _config(test_database_url)
+    try:
+        assert asyncio.run(_revision(test_database_url)) == HEAD
+        assert asyncio.run(_column(test_database_url, "messages", "stopped")) == BOOLEAN_FALSE
+
+        command.downgrade(config, "0005")
+        assert asyncio.run(_revision(test_database_url)) == "0005"
+        assert asyncio.run(_column(test_database_url, "messages", "stopped")) is None
+        assert (
+            asyncio.run(_memory_column(test_database_url, "applies_to_every_reply"))
+            == BOOLEAN_FALSE
+        )
+    finally:
+        command.upgrade(config, "head")
+
+    assert asyncio.run(_revision(test_database_url)) == HEAD
+    assert asyncio.run(_column(test_database_url, "messages", "stopped")) == BOOLEAN_FALSE

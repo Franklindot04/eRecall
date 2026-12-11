@@ -1,13 +1,13 @@
 """Wrappers that put a span and error metrics around every provider call."""
 
 import time
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
 
 from opentelemetry.trace import Status, StatusCode
 
 from app.embeddings import EmbeddingError, EmbeddingProvider
 from app.observability.metrics import provider_errors, tracer
-from app.providers import ChatMessage, ChatProvider, ChatReply, ProviderError
+from app.providers import ChatMessage, ChatProvider, ChatReply, ChatStream, ProviderError
 
 
 def _error_kind(error: Exception) -> str:
@@ -49,6 +49,43 @@ class TracedChatProvider:
                 span.set_attribute("erecall.duration_ms", (time.perf_counter() - started) * 1000)
             span.set_attribute("gen_ai.response.model", reply.model)
             return reply
+
+    def stream(self, messages: Sequence[ChatMessage]) -> ChatStream:
+        inner = self._provider.stream(messages)
+        return ChatStream(inner.model, lambda outer: self._traced(messages, inner, outer))
+
+    async def _traced(
+        self, messages: Sequence[ChatMessage], inner: ChatStream, outer: ChatStream
+    ) -> AsyncGenerator[str]:
+        """Reads the wrapped stream inside a "chat.provider.stream" span.
+
+        The span is not made the current one, because the stream may be read a
+        piece at a time across other work. It holds the same attributes as a
+        request span, and the number of pieces.
+        """
+        span = tracer.start_span("chat.provider.stream")
+        span.set_attribute("erecall.messages", len(messages))
+        started = time.perf_counter()
+        pieces = 0
+        try:
+            async for piece in inner:
+                outer.model = inner.model
+                pieces += 1
+                yield piece
+            span.set_attribute("gen_ai.response.model", inner.model)
+        except ProviderError as error:
+            kind = _error_kind(error)
+            span.set_attribute("error.type", kind)
+            if error.status_code is not None:
+                span.set_attribute("http.response.status_code", error.status_code)
+            span.set_status(Status(StatusCode.ERROR))
+            provider_errors.add(1, {"provider": "chat", "kind": kind})
+            raise
+        finally:
+            await inner.aclose()
+            span.set_attribute("erecall.pieces", pieces)
+            span.set_attribute("erecall.duration_ms", (time.perf_counter() - started) * 1000)
+            span.end()
 
 
 class TracedEmbeddingProvider:

@@ -1,6 +1,6 @@
 """The interface every chat provider implements."""
 
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -38,9 +38,37 @@ class ProviderError(Exception):
         self.status_code = status_code
 
 
+class ChatStream:
+    """A reply that arrives in pieces.
+
+    Iterating it gives the text pieces in order; joined, they are the whole
+    reply. `model` names the model writing it: the one asked for at first, then
+    the one the service reports, once it reports one. A failure while reading
+    raises ProviderError. `aclose` stops reading early.
+    """
+
+    def __init__(self, model: str, read: Callable[[ChatStream], AsyncGenerator[str]]) -> None:
+        self.model = model
+        self._pieces = read(self)
+
+    def __aiter__(self) -> AsyncIterator[str]:
+        return self._pieces
+
+    async def aclose(self) -> None:
+        """Stop reading and let go of the connection, if any."""
+        await self._pieces.aclose()
+
+
 class ChatProvider(Protocol):
     """Something that turns a conversation into the next assistant reply."""
 
     async def reply(self, messages: Sequence[ChatMessage]) -> ChatReply:
         """Return the next assistant reply for the conversation so far."""
+        ...
+
+    def stream(self, messages: Sequence[ChatMessage]) -> ChatStream:
+        """Return the next assistant reply as it is written, in pieces.
+
+        Nothing is sent until the stream is iterated.
+        """
         ...
