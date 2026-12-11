@@ -12,6 +12,8 @@ This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It s
 | `GET /conversations/{id}` | Returns one conversation with its messages, oldest first. 404 if it does not exist. |
 | `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. The draft instruction is sent first, then the related memories as one system message; neither is stored. Returns the user message, the reply, and `memories_used`: a list of `{id, type, content, applies_to_every_reply}` for the memories that were sent, every-reply memories first. Returns 502 with a plain message if the provider fails; the user message is kept, and `POST /conversations/{id}/reply` asks for the reply again. After a successful reply, memory extraction for the user message runs in the background. |
 | `POST /conversations/{id}/reply` | Asks again for a reply to the last message, when it is a user message without a reply, such as after a 502. Uses the same steps as sending a message and does not store the user message again. Returns 200 with the same body as sending a message, where `user_message` is the one already stored; 404 if the conversation does not exist; 409 when it has no messages or its last message is already a reply; 502 if the provider fails, with nothing new stored. |
+| `POST /conversations/{id}/messages/stream` | The streamed form of `POST /conversations/{id}/messages`. Same body and same checks: 404 and 422 come back as normal JSON before any event. Stores the user message first, then answers with server-sent events (`text/event-stream`) as the reply is written. See [Streamed replies](#streamed-replies). |
+| `POST /conversations/{id}/reply/stream` | The streamed form of `POST /conversations/{id}/reply`, for a last message without a reply. 404 and 409 come back as normal JSON before any event; nothing but the reply is added. |
 | `DELETE /conversations/{id}` | Deletes a conversation with its messages and their memories. Each memory's vector is removed from the vector store first. Returns 204, or 404 if it does not exist. |
 | `GET /memories` | Lists the local user's memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `edited`, `applies_to_every_reply`, `created_at`, `updated_at`, `source_message_id`, `conversation_id` and `conversation_title`. Query parameter `status` is `active` (the default), `archived` or `all`. Optional `conversation_id` limits the list to one conversation. |
 | `PATCH /memories/{id}` | Body: any of `content` (1 to 500 characters), `type`, `status` (`active` or `archived`) and `applies_to_every_reply` (`true` or `false`). New content is embedded again and its vector upserted. A change to content or type sets `edited` to true and `confidence` to 1.0; changing `applies_to_every_reply` does not. A status change is copied to the vector store. Returns the memory, or 404. |
@@ -21,6 +23,36 @@ This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It s
 | `PATCH /profile` | Body: `{"display_name": "..."}`. The name is trimmed and must be 1 to 60 characters; anything else, or any other field, returns 422 and changes nothing. Returns the profile as `GET /profile` does. |
 
 A conversation without a title takes the start of its first message as its title. Every route works on the local user's data only; another user's conversation or memory returns 404.
+
+Every message has `stopped`, true for a streamed reply that was stopped before it was finished.
+
+## Streamed replies
+
+The two streaming endpoints send these events, in this order. Each is an `event:` line with the name and a `data:` line with JSON, followed by a blank line.
+
+| Event | Data | When |
+| --- | --- | --- |
+| `start` | `{"user_message": {...}}`, the stored user message | Once, first. |
+| `memories` | `{"memories": [...]}`, as `memories_used` | Once, after retrieval. |
+| `delta` | `{"text": "..."}`, the next piece of the reply | Many times. Joined, the pieces are the reply. |
+| `done` | `{"assistant_message": {...}}`, the stored reply | Last, when the reply worked. |
+| `error` | `{"message": "...", "user_message_kept": true}` | Last, when the reply failed. The flag says the user message is stored, so the reply can be asked for again with `POST /conversations/{id}/reply/stream`. |
+
+1. The reply uses the same steps as one that is not streamed: retrieval with the every-reply memories, the draft instruction with the name line, `updated_at`, the `chat.reply` span and the reply metrics.
+2. The reply is written by a task of its own, with its own database session, so it can finish after the client has gone.
+3. When the client goes away before the end, for example after Stop in the chat, the text written so far is stored as the reply with `stopped` set to true, and memory extraction is skipped for it. When nothing was written yet, no reply is stored and the user message stays without one.
+4. When the provider fails partway through, nothing is stored for the reply and `error` is sent.
+5. After `done`, memory extraction for the user message runs in the same task. The stream does not wait for it.
+6. `CompatibleChatProvider` asks the service for `"stream": true` and reads its `data:` lines until `data: [DONE]`. `FakeChatProvider` sends its reply one word at a time, with a pause of `ERECALL_FAKE_STREAM_DELAY_MS` between words; the tests set it to 0.
+
+Try it with the fake provider, after creating a conversation:
+
+```bash
+curl -N -X POST http://127.0.0.1:8000/conversations/<conversation id>/messages/stream \
+  -H "Content-Type: application/json" -d '{"content": "Hello there"}'
+```
+
+See [ADR 0013](../docs/adr/0013-stream-replies-with-server-sent-events.md).
 
 ## What is here
 
@@ -32,7 +64,7 @@ A conversation without a title takes the start of its first message as its title
 6. `app/profile.py`: the profile routes, the display name and the initials.
 7. `app/schemas.py`: request and response models.
 8. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, finding the local user, and the session factory.
-9. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
+9. `app/providers/`: the `ChatProvider` protocol with its `reply` and `stream` methods, `ChatStream`, `FakeChatProvider` and `CompatibleChatProvider`.
 10. `app/chat/`: the instruction sent first with every chat request: the draft guidance and, when a name is set, the line with the user's name.
 11. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the `MemoryReconciler` protocol with `FakeMemoryReconciler` and `LanguageModelMemoryReconciler` in `reconcile.py`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
 12. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
@@ -42,7 +74,7 @@ A conversation without a title takes the start of its first message as its title
 16. `app/evals/`: the evaluation command and its suites and scores.
 17. `evals/`: the made-up evaluation data, `extraction.json`, `retrieval.json` and `reconcile.json`, and the fake-provider limits in `thresholds.json`.
 18. `migrations/` and `alembic.ini`: database migrations.
-19. `tests/`: tests for the API, the providers, memory extraction, reconciliation, memory controls, embeddings, the vector store, retrieval, the draft instruction, the profile and the name line, the upkeep commands, the evaluation scores, logs and telemetry, the migrations, health and CORS.
+19. `tests/`: tests for the API, streamed replies, the providers, memory extraction, reconciliation, memory controls, embeddings, the vector store, retrieval, the draft instruction, the profile and the name line, the upkeep commands, the evaluation scores, logs and telemetry, the migrations, health and CORS.
 20. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
 21. `uv.lock`: the locked dependency versions.
 22. `.python-version`: the Python version, 3.14.
@@ -177,7 +209,7 @@ Log lines are JSON on standard error, with `time`, `level`, `logger`, `message`,
 
 Set `ERECALL_OTEL_ENABLED=true` to send traces and metrics with OpenTelemetry over OTLP HTTP to `ERECALL_OTEL_ENDPOINT`. The service name is `erecall-backend`. When it is off, nothing is set up and nothing is sent.
 
-Spans: `chat.reply`, `memory.retrieve`, `memory.extract`, `memory.reconcile`, `embedding.request` and `chat.provider.request`, plus the HTTP requests, outgoing HTTP calls and SQL statements from the FastAPI, httpx and SQLAlchemy instrumentations.
+Spans: `chat.reply`, `memory.retrieve`, `memory.extract`, `memory.reconcile`, `embedding.request`, `chat.provider.request` and `chat.provider.stream`, plus the HTTP requests, outgoing HTTP calls and SQL statements from the FastAPI, httpx and SQLAlchemy instrumentations.
 
 | Metric | Type | Attributes |
 | --- | --- | --- |
@@ -225,6 +257,7 @@ The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They ru
 | `ERECALL_LLM_API_KEY` | none | Bearer key for that service. Required for `compatible`. |
 | `ERECALL_LLM_MODEL` | none | Model name. Required for `compatible`. |
 | `ERECALL_LLM_TIMEOUT_SECONDS` | `60` | How long to wait for a reply. |
+| `ERECALL_FAKE_STREAM_DELAY_MS` | `15` | Pause in milliseconds, from 0 to 1000, between the words of a streamed reply from the fake provider. |
 | `ERECALL_MEMORY_EXTRACTION_ENABLED` | `true` | Set to `false` to stop extracting memories from new messages. |
 | `ERECALL_VECTOR_STORE` | `pgvector` | Where memory vectors are kept. Only `pgvector` is supported; any other value stops the backend at startup. |
 | `ERECALL_EMBEDDING_MODEL` | none | Embedding model. Required for `compatible`. |

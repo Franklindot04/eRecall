@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
     llm_timeout_seconds: float = 60.0
+    # Pause in milliseconds between the pieces of a streamed reply from the fake provider.
+    fake_stream_delay_ms: Annotated[int, Field(ge=0, le=1000)] = 15
 
     memory_extraction_enabled: bool = True
 

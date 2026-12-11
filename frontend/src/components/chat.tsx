@@ -12,7 +12,14 @@ import {
 } from "react";
 
 import { useConversations } from "@/components/conversations-context";
-import { ArrowUpIcon, LibraryIcon, MoreIcon, NewChatIcon, RetryIcon } from "@/components/icons";
+import {
+  ArrowUpIcon,
+  LibraryIcon,
+  MoreIcon,
+  NewChatIcon,
+  RetryIcon,
+  StopIcon,
+} from "@/components/icons";
 import { LogoTile } from "@/components/logo-mark";
 import { MemoriesUsed } from "@/components/memories-used";
 import { MenuButton } from "@/components/menu-button";
@@ -28,10 +35,13 @@ import {
   type ConversationDetail,
   type ConversationSummary,
   type MemoryUsed,
+  type Message,
+  type StreamEvent,
   createConversation,
   getConversation,
-  requestReply,
-  sendMessage,
+  isAbortError,
+  streamMessage,
+  streamReply,
 } from "@/lib/api";
 import { conversationCache, sameConversation } from "@/lib/conversation-cache";
 import { titleOf } from "@/lib/conversations";
@@ -46,6 +56,23 @@ const FOLLOW_DISTANCE = 80;
 // A conversation that takes longer than this to open shows placeholder lines;
 // until then the previous view stays on screen.
 const PLACEHOLDER_DELAY = 150;
+// After Stop, the backend stores the partial reply a moment later. The fresh
+// copy is asked for this many times, this far apart, until it has the reply.
+const STOPPED_TRIES = 8;
+const STOPPED_PAUSE = 150;
+
+/**
+ * The reply being written, in the conversation it belongs to. `ended` is set
+ * once the stream is over, while the fresh copy of the conversation loads.
+ */
+type Streaming = { conversationId: string; text: string; ended: boolean };
+
+/** A stopped reply shown from here until the stored copy arrives. */
+type StoppedReply = { conversationId: string; afterId: string; text: string };
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 type FailedSend = {
   content: string;
@@ -107,14 +134,46 @@ function MessagePlaceholders() {
   );
 }
 
-function AssistantMessage({ content, used }: { content: string; used?: MemoryUsed[] }) {
+function StoppedNote() {
+  return <p className="mt-2 text-xs text-fg-faint">Stopped</p>;
+}
+
+function AssistantMessage({
+  content,
+  used,
+  stopped = false,
+}: {
+  content: string;
+  used?: MemoryUsed[];
+  stopped?: boolean;
+}) {
   return (
     <li className="flex gap-3">
       <LogoTile size="small" className="mt-0.5" />
       <div className="min-w-0 flex-1 text-[15px] leading-relaxed">
-        <span className="sr-only">eRecall replied: </span>
+        <span className="sr-only">
+          {stopped ? "eRecall replied, then was stopped: " : "eRecall replied: "}
+        </span>
         <MessageMarkdown content={content} />
+        {stopped && <StoppedNote />}
         {used && used.length > 0 && <MemoriesUsed memories={used} />}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The reply while it is being written. It is left out of the accessibility
+ * tree and of focus, so screen readers do not read every piece; the stored
+ * reply that replaces it is announced once, when it is complete. An unclosed
+ * draft or code block shows as far as it is written.
+ */
+function GrowingReply({ content }: { content: string }) {
+  return (
+    <li className="flex gap-3" inert>
+      <LogoTile size="small" className="mt-0.5" />
+      <div className="min-w-0 flex-1 text-[15px] leading-relaxed">
+        <MessageMarkdown content={content} />
       </div>
     </li>
   );
@@ -134,6 +193,10 @@ export function Chat() {
   const [messageText, setMessageText] = useState("");
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [failed, setFailed] = useState<FailedSend | null>(null);
+  const [streaming, setStreaming] = useState<Streaming | null>(null);
+  const [stoppedReply, setStoppedReply] = useState<StoppedReply | null>(null);
+  // Aborts the reply being written; set while one is on its way.
+  const stopControl = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Memories sent with each reply, by reply id. The backend does not store them.
   const [memoriesUsed, setMemoriesUsed] = useState<Record<string, MemoryUsed[]>>({});
@@ -304,7 +367,7 @@ export function Chat() {
     if (following.current) {
       scrollToEnd();
     }
-  }, [shown?.messages.length, pendingText, sending, failedHere, scrollToEnd]);
+  }, [shown?.messages.length, pendingText, sending, failedHere, streaming?.text, scrollToEnd]);
 
   function onScroll() {
     const element = scroller.current;
@@ -324,8 +387,8 @@ export function Chat() {
     }
   }, [messageText]);
 
-  // Sends a message and waits for its reply. With `replyOnly`, the message is
-  // already stored after a failed reply, and only the reply is asked for again.
+  // Sends a message and streams its reply. With `replyOnly`, the message is
+  // already stored without a reply, and only the reply is asked for again.
   async function send(content: string, replyOnly = false): Promise<boolean> {
     if (!content || sending || !loaded || selectedId === undefined) {
       return false;
@@ -333,6 +396,7 @@ export function Chat() {
     setSending(true);
     setFailed(null);
     setError(null);
+    setStoppedReply(null);
     if (!replyOnly) {
       setPendingText(content);
     }
@@ -356,52 +420,149 @@ export function Chat() {
       return false;
     }
 
+    const conversationId = conversation.id;
+    const controller = new AbortController();
+    stopControl.current = controller;
+    setStreaming({ conversationId, text: "", ended: false });
+
+    // What the stream brought, filled in as its events arrive.
+    const result: {
+      base: ConversationDetail;
+      started: boolean;
+      text: string;
+      used: MemoryUsed[];
+      reply: Message | null;
+      streamError: { message: string; kept: boolean } | null;
+    } = {
+      base:
+        shown !== null && shown.id === conversationId
+          ? shown
+          : { ...conversation, messages: [] },
+      started: false,
+      text: "",
+      used: [],
+      reply: null,
+      streamError: null,
+    };
+
+    const onEvent = (event: StreamEvent) => {
+      switch (event.type) {
+        case "start": {
+          result.started = true;
+          const message = event.user_message;
+          if (!result.base.messages.some((item) => item.id === message.id)) {
+            result.base = { ...result.base, messages: [...result.base.messages, message] };
+          }
+          remember(result.base);
+          select(conversationId);
+          setPendingText(null);
+          break;
+        }
+        case "memories":
+          result.used = event.memories;
+          break;
+        case "delta":
+          result.text += event.text;
+          setStreaming({ conversationId, text: result.text, ended: false });
+          break;
+        case "done": {
+          const reply = event.assistant_message;
+          result.reply = reply;
+          result.base = {
+            ...result.base,
+            updated_at: reply.created_at,
+            messages: [...result.base.messages, reply],
+          };
+          if (result.used.length > 0) {
+            const used = result.used;
+            setMemoriesUsed((all) => ({ ...all, [reply.id]: used }));
+          }
+          remember(result.base);
+          upsert(result.base);
+          setStreaming({ conversationId, text: "", ended: true });
+          break;
+        }
+        case "error":
+          result.streamError = { message: event.message, kept: event.user_message_kept };
+          break;
+      }
+    };
+
     let failure: unknown = null;
     try {
-      const exchange = replyOnly
-        ? await requestReply(conversation.id)
-        : await sendMessage(conversation.id, content);
-      if (exchange.memories_used.length > 0) {
-        setMemoriesUsed((used) => ({
-          ...used,
-          [exchange.assistant_message.id]: exchange.memories_used,
-        }));
+      if (replyOnly) {
+        await streamReply(conversationId, onEvent, controller.signal);
+      } else {
+        await streamMessage(conversationId, content, onEvent, controller.signal);
       }
     } catch (caught) {
-      failure = caught;
+      if (!isAbortError(caught)) {
+        failure = caught;
+      }
+    }
+    const stopped = controller.signal.aborted && result.reply === null;
+    stopControl.current = null;
+    setStreaming({ conversationId, text: "", ended: true });
+
+    // A stopped reply shows from here at once, until the stored copy arrives.
+    const askedAfter = result.base.messages.at(-1);
+    if (stopped && result.text !== "" && askedAfter?.role === "user") {
+      setStoppedReply({ conversationId, afterId: askedAfter.id, text: result.text });
     }
 
     let fresh: ConversationDetail | null = null;
     try {
-      fresh = await getConversation(conversation.id);
+      fresh = await getConversation(conversationId);
+      for (let tries = 1; stopped && result.text !== "" && tries < STOPPED_TRIES; tries += 1) {
+        if (fresh.messages.at(-1)?.role === "assistant") {
+          break;
+        }
+        await pause(STOPPED_PAUSE);
+        fresh = await getConversation(conversationId);
+      }
       remember(fresh);
       select(fresh.id);
       upsert(fresh);
     } catch (caught) {
       // Keep what is shown; a failed send already says what went wrong.
-      if (failure === null) {
+      if (failure === null && result.streamError === null) {
         setError(errorText(caught));
       }
-      if (isDraft) {
+      if (isDraft && !result.started) {
         remember({ ...conversation, messages: [] });
-        select(conversation.id);
+        select(conversationId);
         upsert(conversation);
       }
     }
+    if (fresh?.messages.at(-1)?.role === "assistant") {
+      setStoppedReply(null);
+    }
 
-    if (failure !== null) {
+    const last = fresh?.messages.at(-1);
+    if (result.streamError !== null) {
+      setFailed({
+        content,
+        message: result.streamError.message,
+        stored: result.streamError.kept,
+        conversationId,
+      });
+    } else if (failure !== null && !(result.started && last?.role === "assistant")) {
       // The message counts as stored when the conversation now ends with it,
-      // unanswered. Without a fresh copy, a 502 means the backend kept it.
-      const last = fresh?.messages.at(-1);
+      // unanswered. Without a fresh copy, it was stored once the stream started.
       const stored =
         fresh !== null
           ? last?.role === "user" && last.content === content
-          : replyOnly || (failure instanceof ApiError && failure.status === 502);
-      setFailed({ content, message: errorText(failure), stored, conversationId: conversation.id });
+          : replyOnly || result.started || (failure instanceof ApiError && failure.status === 502);
+      setFailed({ content, message: errorText(failure), stored, conversationId });
     }
     setPendingText(null);
+    setStreaming(null);
     setSending(false);
     return true;
+  }
+
+  function stop() {
+    stopControl.current?.abort();
   }
 
   async function submit(event?: FormEvent) {
@@ -430,8 +591,18 @@ export function Chat() {
   // A conversation that ends with a user message has no reply yet, for example
   // after a failed reply and a reload. Retry then asks for the reply alone.
   const lastMessage = shown?.messages.at(-1);
+  const stoppedHere =
+    stoppedReply !== null &&
+    stoppedReply.conversationId === selectedId &&
+    lastMessage?.id === stoppedReply.afterId
+      ? stoppedReply
+      : null;
   const unansweredText =
-    !sending && pendingText === null && lastMessage?.role === "user" ? lastMessage.content : null;
+    !sending && pendingText === null && stoppedHere === null && lastMessage?.role === "user"
+      ? lastMessage.content
+      : null;
+  const streamingHere =
+    streaming !== null && streaming.conversationId === (shown?.id ?? null) ? streaming : null;
   const showWelcome = draftView && pendingText === null && failedHere === null;
   const canSend =
     loaded &&
@@ -541,15 +712,27 @@ export function Chat() {
         >
           <MoreIcon />
         </MenuButton>
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label={sending ? "Sending" : "Send message"}
-          title="Send"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full touch:h-11 touch:w-11 bg-send text-send-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <ArrowUpIcon size={17} strokeWidth={2.2} />
-        </button>
+        {sending ? (
+          <button
+            type="button"
+            onClick={stop}
+            aria-label="Stop the reply"
+            title="Stop"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full touch:h-11 touch:w-11 bg-send text-send-fg transition-opacity hover:opacity-90"
+          >
+            <StopIcon size={15} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Send message"
+            title="Send"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full touch:h-11 touch:w-11 bg-send text-send-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowUpIcon size={17} strokeWidth={2.2} />
+          </button>
+        )}
       </div>
     </form>
   );
@@ -600,18 +783,25 @@ export function Chat() {
                     key={message.id}
                     content={message.content}
                     used={memoriesUsed[message.id]}
+                    stopped={message.stopped}
                   />
                 ),
+              )}
+              {stoppedHere !== null && (
+                <AssistantMessage key="stopped" content={stoppedHere.text} stopped />
               )}
               {pendingText !== null && <UserMessage content={pendingText} faded />}
               {failedHere !== null && !failedHere.stored && (
                 <UserMessage content={failedHere.content} faded />
               )}
-              {sending && (
+              {sending && !streamingHere?.ended && (streamingHere?.text ?? "") === "" && (
                 <li className="flex items-center gap-3">
                   <LogoTile size="small" />
                   <ThinkingIndicator />
                 </li>
+              )}
+              {sending && streamingHere !== null && !streamingHere.ended && streamingHere.text !== "" && (
+                <GrowingReply key="streaming" content={streamingHere.text} />
               )}
             </ol>
             {failedHere !== null && (
