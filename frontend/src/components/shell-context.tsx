@@ -44,7 +44,7 @@ type ShellState = {
   openSettingsInSidebar: (focus?: SettingsFocus) => void;
   /** Lets the frame say how to open the sidebar with Settings in it. */
   setSidebarSettingsOpener: (open: ((focus: SettingsFocus) => void) | null) => void;
-  /** Closes Settings; with `returnFocus`, focus goes to the card's Settings button. */
+  /** Closes Settings; with `returnFocus`, focus goes to the account row. */
   closeSettings: (returnFocus?: boolean) => void;
   /** A suggested prompt picked from Tips, waiting for the message box. */
   promptRequest: PromptRequest | null;

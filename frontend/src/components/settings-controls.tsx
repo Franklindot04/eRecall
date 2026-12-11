@@ -19,9 +19,9 @@ export type SettingsContext = {
   /** True when Settings opened for the name, so the name field takes focus. */
   autoFocusName: boolean;
   /**
-   * True on the main list from 768 px up, where each row keeps to one line: a
-   * row's description is not shown there, but is still read out as its
-   * description.
+   * True on the main list from 768 px up, where each row is a short single
+   * line: a row's description is not shown there, but is still read out as
+   * its description.
    */
   oneLine: boolean;
   /** Closes Settings, and the drawer on phones, after following a link. */
@@ -38,6 +38,8 @@ const rowBase =
 const rowReady = `${rowBase} text-fg hover:bg-surface-hover`;
 // Soon rows sit their tag and switch closer, so the label keeps its room on one line.
 const rowSoon = `${rowBase} cursor-not-allowed !gap-2 text-fg-faint`;
+// The shorter rows of the main list from 768 px up.
+const rowShort = "!min-h-8 !rounded-[9px] !px-2.5 !py-1 !text-[13.5px] touch:!min-h-11";
 
 function hasHint(hint: ReactNode): boolean {
   return hint !== undefined && hint !== null && hint !== "" && hint !== false;
@@ -121,7 +123,7 @@ function SoonRow({ item, oneLine }: { item: SettingsItem; oneLine: boolean }) {
       data-soon=""
       aria-describedby={hintId}
       onClick={(event) => event.preventDefault()}
-      className={rowSoon}
+      className={`${rowSoon} ${oneLine ? rowShort : ""}`}
     >
       <RowText label={item.label} hint={item.hint} oneLine={oneLine} hintId={hintId} dim />
       <span className="sr-only">, coming soon, not available yet</span>
@@ -151,7 +153,7 @@ export function SettingsRow({ item, context }: ControlProps) {
         data-settings-row={item.id}
         aria-describedby={hintId}
         onClick={() => context.onOpenPage(item)}
-        className={rowReady}
+        className={`${rowReady} ${oneLine ? rowShort : ""}`}
       >
         {text}
         <ChevronRightIcon size={16} className="shrink-0 text-fg-faint" />
@@ -314,7 +316,6 @@ function ExportMemories({ item }: ControlProps) {
  * item is drawn with its control only while it is available.
  */
 export const SETTINGS_CONTROLS: Record<string, (props: ControlProps) => ReactNode> = {
-  "account-name": Name,
   name: Name,
   theme: Theme,
   "auto-correct": AutoCorrect,

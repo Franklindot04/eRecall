@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import type { ConversationSummary } from "@/lib/api";
 import {
+  MAX_HISTORY_ROWS,
+  MAX_HISTORY_ROWS_WITH_SETTINGS,
   MIN_HISTORY_ROWS,
   MIN_HISTORY_ROWS_WITH_SETTINGS,
+  SETTINGS_GAP,
+  SETTINGS_SHARE,
   allConversationGroups,
   historyRowsThatFit,
   recentConversations,
+  settingsPanelLimit,
 } from "@/lib/history";
 
 const now = new Date();
@@ -25,22 +30,29 @@ function conversation(
   return { id, title, created_at: at(daysBack, hours), updated_at: at(daysBack, hours) };
 }
 
-const rows = { rowHeight: 35.5, headingHeight: 23, panelSpace: 0 };
+const rows = { rowHeight: 34, headingHeight: 23, settingsOpen: false };
 
 describe("historyRowsThatFit", () => {
   it("fills at most half of the sidebar", () => {
-    // Half of 1000 is 500; 500 - 23 leaves room for 13 rows.
-    expect(historyRowsThatFit({ ...rows, sidebarHeight: 1000, listSpace: 900 }, 40)).toBe(13);
+    // Half of 600 is 300; 300 - 23 leaves room for 8 rows of 34 px.
+    expect(historyRowsThatFit({ ...rows, sidebarHeight: 600, listSpace: 500 }, 40)).toBe(8);
   });
 
   it("never takes more than the room it has", () => {
-    // 260 - 23 leaves room for 6 rows, less than half of the sidebar would allow.
-    expect(historyRowsThatFit({ ...rows, sidebarHeight: 1000, listSpace: 260 }, 40)).toBe(6);
+    // 250 - 23 leaves room for 6 rows, less than half of the sidebar would allow.
+    expect(historyRowsThatFit({ ...rows, sidebarHeight: 1000, listSpace: 250 }, 40)).toBe(6);
+  });
+
+  it("lists at most eight, and View more shows the rest", () => {
+    expect(historyRowsThatFit({ ...rows, sidebarHeight: 1080, listSpace: 900 }, 40)).toBe(
+      MAX_HISTORY_ROWS,
+    );
+    expect(MAX_HISTORY_ROWS).toBe(8);
   });
 
   it("follows the sidebar's height", () => {
-    const short = historyRowsThatFit({ ...rows, sidebarHeight: 700, listSpace: 700 }, 40);
-    const tall = historyRowsThatFit({ ...rows, sidebarHeight: 1100, listSpace: 1100 }, 40);
+    const short = historyRowsThatFit({ ...rows, sidebarHeight: 400, listSpace: 400 }, 40);
+    const tall = historyRowsThatFit({ ...rows, sidebarHeight: 600, listSpace: 600 }, 40);
     expect(tall).toBeGreaterThan(short);
   });
 
@@ -57,47 +69,62 @@ describe("historyRowsThatFit", () => {
   });
 
   it("works with the taller rows of touch screens", () => {
-    // 500 - 23 leaves room for 10 rows of 44 px.
-    const touch = {
-      rowHeight: 44,
-      headingHeight: 23,
-      panelSpace: 0,
-      sidebarHeight: 1000,
-      listSpace: 900,
-    };
-    expect(historyRowsThatFit(touch, 40)).toBe(10);
+    // Half of 600 is 300; 300 - 23 leaves room for 6 rows of 44 px.
+    const touch = { ...rows, rowHeight: 44, sidebarHeight: 600, listSpace: 500 };
+    expect(historyRowsThatFit(touch, 40)).toBe(6);
   });
 
-  describe("with Settings open in the sidebar", () => {
-    it("takes the panel's room off the list first", () => {
-      // 600 - 300 leaves 300; 300 - 23 leaves room for 7 rows instead of 13.
-      const open = { ...rows, sidebarHeight: 1000, listSpace: 600, panelSpace: 300 };
-      expect(historyRowsThatFit({ ...open, panelSpace: 0 }, 40)).toBe(13);
-      expect(historyRowsThatFit(open, 40)).toBe(7);
+  describe("with Settings open above the account row", () => {
+    const open = { ...rows, settingsOpen: true };
+
+    it("may use all the room above the panel, past half of the sidebar", () => {
+      // 900 tall: the room above the panel and its gap is 436; 436 - 23 leaves
+      // room for 12 rows, more than half of the sidebar would allow.
+      expect(historyRowsThatFit({ ...open, sidebarHeight: 900, listSpace: 436 }, 40)).toBe(12);
+      expect(historyRowsThatFit({ ...rows, sidebarHeight: 900, listSpace: 436 }, 40)).toBe(8);
+    });
+
+    it("lists at most twelve", () => {
+      expect(historyRowsThatFit({ ...open, sidebarHeight: 1080, listSpace: 700 }, 40)).toBe(
+        MAX_HISTORY_ROWS_WITH_SETTINGS,
+      );
+      expect(MAX_HISTORY_ROWS_WITH_SETTINGS).toBe(12);
+    });
+
+    it("never runs into the gap above the panel", () => {
+      // 200 - 23 leaves room for 5 rows; a sixth would reach the gap.
+      expect(historyRowsThatFit({ ...open, sidebarHeight: 768, listSpace: 200 }, 40)).toBe(5);
     });
 
     it("gives up rows down to three, not five", () => {
-      // 400 - 300 leaves 100, room for 2 rows; the list still keeps 3.
-      const open = { ...rows, sidebarHeight: 800, listSpace: 400, panelSpace: 300 };
-      expect(historyRowsThatFit(open, 40)).toBe(MIN_HISTORY_ROWS_WITH_SETTINGS);
-      expect(historyRowsThatFit({ ...open, listSpace: 100 }, 40)).toBe(3);
+      expect(historyRowsThatFit({ ...open, sidebarHeight: 600, listSpace: 60 }, 40)).toBe(
+        MIN_HISTORY_ROWS_WITH_SETTINGS,
+      );
+      expect(historyRowsThatFit({ ...open, sidebarHeight: 600, listSpace: -10 }, 40)).toBe(3);
     });
 
     it("keeps the five-row minimum once the panel closes", () => {
-      const closed = { ...rows, sidebarHeight: 800, listSpace: 100, panelSpace: 0 };
-      expect(historyRowsThatFit(closed, 40)).toBe(MIN_HISTORY_ROWS);
-    });
-
-    it("still fills at most half of the sidebar", () => {
-      // Half of 1200 is 600, less than the 900 left beside the panel.
-      const open = { ...rows, sidebarHeight: 1200, listSpace: 1200, panelSpace: 300 };
-      expect(historyRowsThatFit(open, 40)).toBe(16);
+      expect(historyRowsThatFit({ ...rows, sidebarHeight: 600, listSpace: 60 }, 40)).toBe(
+        MIN_HISTORY_ROWS,
+      );
     });
 
     it("never shows more rows than there are conversations", () => {
-      const open = { ...rows, sidebarHeight: 800, listSpace: 100, panelSpace: 300 };
-      expect(historyRowsThatFit(open, 2)).toBe(2);
+      expect(historyRowsThatFit({ ...open, sidebarHeight: 900, listSpace: 436 }, 2)).toBe(2);
     });
+  });
+});
+
+describe("settingsPanelLimit", () => {
+  it("gives the panel at most a quarter of the sidebar's height", () => {
+    expect(SETTINGS_SHARE).toBe(0.25);
+    expect(settingsPanelLimit(900)).toBe(225);
+    expect(settingsPanelLimit(1080)).toBe(270);
+    expect(settingsPanelLimit(767)).toBe(191);
+  });
+
+  it("keeps a gap of at least 16 px above the panel", () => {
+    expect(SETTINGS_GAP).toBeGreaterThanOrEqual(16);
   });
 });
 

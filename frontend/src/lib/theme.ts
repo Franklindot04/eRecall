@@ -48,7 +48,7 @@ export function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** The colour browsers on phones give their bars in each theme: the app frame's colour. */
+/** The colour browsers on phones give their bars in each theme: the app's background colour. */
 export const THEME_COLORS: Record<Theme, string> = { dark: "#040404", light: "#f8f0e4" };
 
 /**

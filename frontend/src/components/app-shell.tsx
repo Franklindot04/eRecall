@@ -1,28 +1,42 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { AllConversations } from "@/components/all-conversations";
 import { ConversationsProvider, useConversations } from "@/components/conversations-context";
 import { ProfileProvider } from "@/components/profile-context";
 import { type SettingsFocus, ShellProvider, useShell } from "@/components/shell-context";
 import { Sidebar } from "@/components/sidebar";
+import { SidebarStrip } from "@/components/sidebar-strip";
 import { SiteHeader } from "@/components/site-header";
 import { useFollowSystemTheme } from "@/components/theme-switch";
 import { TopBarPanels } from "@/components/top-bar-panels";
 import { useNarrowScreen } from "@/components/use-narrow-screen";
 import { isMacPlatform, isTypingTarget, shortcutFor } from "@/lib/shortcuts";
+import {
+  applySidebarCollapsed,
+  readSidebarCollapsed,
+  saveSidebarCollapsed,
+} from "@/lib/sidebar-state";
 import { syncThemeColor } from "@/lib/theme";
 
 const TOUCH_QUERY = "(hover: none), (pointer: coarse)";
 
 /**
- * The page frame: a rounded app frame on the page, with the glow, the sidebar,
- * the top bar and the page itself. On wide screens the sidebar is a column that
- * can be collapsed, and it starts collapsed below 1024 px. Below 768 px it is a
- * drawer over the page. Below 1024 px the frame fills the window, inside the
- * screen's safe areas.
+ * The app fills the window at every width, inside the screen's safe areas:
+ * the sidebar flush on the left, and the main area with the glow, the top bar
+ * and the page itself. From 768 px up the sidebar is a column that collapses
+ * to a 64 px icon strip; the choice is kept in browser storage, and until one
+ * is made it starts as the strip below 1024 px. Below 768 px it is a drawer
+ * over the page.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -36,14 +50,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+// The saved choice changes only through this page, which keeps its own copy.
+function noChanges(): () => void {
+  return () => {};
+}
+
 function Frame({ children }: { children: ReactNode }) {
   const narrow = useNarrowScreen();
   const pathname = usePathname();
   const { chatSurface, openSettings, closeSettings, setSidebarSettingsOpener } = useShell();
   const router = useRouter();
   const { select, sending } = useConversations();
-  // Null until the person opens or collapses the sidebar: CSS then decides from the width.
-  const [collapsed, setCollapsed] = useState<boolean | null>(null);
+  // The choice made on this page, else the saved one, which the script in
+  // <head> has already drawn the sidebar from. Null while there is neither:
+  // the stylesheet then decides from the width.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const saved = useSyncExternalStore(noChanges, readSidebarCollapsed, () => null);
+  const collapsed = chosen ?? saved;
   const [drawerOpen, setDrawerOpen] = useState(false);
   // The dialog with every conversation, and the element focus goes back to.
   const [viewAllOpen, setViewAllOpen] = useState(false);
@@ -51,6 +74,7 @@ function Frame({ children }: { children: ReactNode }) {
   const [keyboardUp, setKeyboardUp] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const collapseButton = useRef<HTMLButtonElement>(null);
+  const stripButton = useRef<HTMLButtonElement>(null);
   // Where focus goes after the sidebar opens or closes.
   const focusAfter = useRef<"menu" | "sidebar" | null>(null);
 
@@ -68,19 +92,25 @@ function Frame({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (focusAfter.current === "menu") {
-      menuButton.current?.focus();
+      (narrow ? menuButton : stripButton).current?.focus();
     } else if (focusAfter.current === "sidebar") {
       collapseButton.current?.focus();
     }
     focusAfter.current = null;
-  }, [collapsed, drawerOpen]);
+  }, [collapsed, drawerOpen, narrow]);
+
+  const chooseCollapsed = useCallback((value: boolean) => {
+    setChosen(value);
+    applySidebarCollapsed(value);
+    saveSidebarCollapsed(value);
+  }, []);
 
   function openSidebar() {
     focusAfter.current = "sidebar";
     if (narrow) {
       setDrawerOpen(true);
     } else {
-      setCollapsed(false);
+      chooseCollapsed(false);
     }
   }
 
@@ -90,24 +120,24 @@ function Frame({ children }: { children: ReactNode }) {
     if (narrow) {
       setDrawerOpen(false);
     } else {
-      setCollapsed(true);
+      chooseCollapsed(true);
     }
-  }, [narrow, closeSettings]);
+  }, [narrow, closeSettings, chooseCollapsed]);
 
-  // From the account menu and the home screen's "Add your name", Settings opens
-  // the sidebar or drawer with the panel already open, so it always appears in
-  // the same place. The panel, or its name field, takes focus.
+  // From the strip's avatar, the account menu and the home screen's "Add your
+  // name", Settings opens the sidebar or drawer with the panel already open, so
+  // it always appears in the same place. The panel, or its name field, takes focus.
   const openSettingsInSidebar = useCallback(
     (focus: SettingsFocus = "panel") => {
       focusAfter.current = null;
       if (narrow) {
         setDrawerOpen(true);
-      } else {
-        setCollapsed(false);
+      } else if (collapsed !== false) {
+        chooseCollapsed(false);
       }
       openSettings(focus);
     },
-    [narrow, openSettings],
+    [narrow, collapsed, openSettings, chooseCollapsed],
   );
 
   useEffect(() => {
@@ -238,6 +268,16 @@ function Frame({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [narrow, sending, select, pathname, router, drawerOpen, viewAllOpen, openViewAll]);
 
+  function newChatFromStrip() {
+    if (sending) {
+      return;
+    }
+    select(null);
+    if (pathname !== "/") {
+      router.push("/");
+    }
+  }
+
   // Choosing a conversation or a new one closes the drawer.
   function afterChoice() {
     closeSettings();
@@ -255,18 +295,8 @@ function Frame({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      {/* From 1024 px the frame floats on the page; below that it fills the window. */}
-      <div
-        inert={viewAllOpen}
-        data-keyboard={keyboardUp ? "" : undefined}
-        className="app-height flex lg:px-[clamp(12px,5.5vw,79px)] lg:py-[clamp(12px,6.5vh,72px)]"
-      >
-        <div className="frame-clip relative flex min-h-0 min-w-0 flex-1 bg-frame max-lg:pt-[env(safe-area-inset-top)] max-lg:pr-[env(safe-area-inset-right)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:pl-[env(safe-area-inset-left)] lg:rounded-[44px] lg:shadow-frame">
-          <div aria-hidden="true" data-glow={glow} className="app-glow-layer absolute inset-0">
-            <div className="app-reading" />
-            <div className="app-glow" />
-            <div className="app-glow-fade" />
-          </div>
+      <div inert={viewAllOpen} data-keyboard={keyboardUp ? "" : undefined} className="app-height flex">
+        <div className="frame-clip relative flex min-h-0 min-w-0 flex-1 bg-frame pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
           {drawer && (
             <div
               aria-hidden="true"
@@ -274,18 +304,36 @@ function Frame({ children }: { children: ReactNode }) {
               className="fixed inset-0 z-30 bg-scrim md:hidden"
             />
           )}
+          {!narrow && (
+            <SidebarStrip
+              openButtonRef={stripButton}
+              sending={sending}
+              onOpen={openSidebar}
+              onNewChat={newChatFromStrip}
+              onSearch={openViewAll}
+              onOpenSettings={() => openSettingsInSidebar()}
+            />
+          )}
           <Sidebar
             narrow={narrow}
-            open={narrow ? drawerOpen : !collapsed}
-            collapsed={collapsed}
+            open={narrow ? drawerOpen : collapsed !== true}
             collapseButtonRef={collapseButton}
             onClose={closeSidebar}
             onChoose={afterChoice}
             onViewAll={openViewAll}
           />
           <div className="relative flex min-w-0 flex-1 flex-col" inert={drawer}>
+            {/* The glow is placed from the main area's own right edge. */}
+            <div
+              aria-hidden="true"
+              data-glow={glow}
+              className="app-glow-layer pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <div className="app-reading" />
+              <div className="app-glow" />
+              <div className="app-glow-fade" />
+            </div>
             <SiteHeader
-              collapsed={collapsed}
               drawerOpen={drawerOpen}
               onOpenSidebar={openSidebar}
               onOpenSettings={() => openSettingsInSidebar()}
