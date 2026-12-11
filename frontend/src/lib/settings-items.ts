@@ -1,42 +1,37 @@
 /**
- * Every item in the Settings panel, in the order it is shown. The panel is
- * drawn from this list alone.
+ * Every item in the Settings panel, in the order it is shown. The main list
+ * holds one row per page, and a page can hold pages of its own, such as
+ * Storage inside Memory and privacy. The panel is drawn from this list alone.
  *
  * To switch an item on: build what it does (a control in
  * `src/components/settings-controls.tsx` for its id, an action handler, a
  * toggle, or an `href` for a link) and set `available` to true. Nothing else in
  * the panel changes. Items that are not available show a "Soon" tag and
- * cannot be changed.
+ * cannot be changed; a page whose items are all "Soon" shows the tag too and
+ * does not open.
  */
 
 import { docsUrl } from "@/lib/docs";
 
 export type SettingsKind = "page" | "toggle" | "link" | "action";
 
-/**
- * The groups of the main list. "main" has no heading; "footer" sits at the
- * bottom, with Sign out set apart.
- */
-export type SettingsGroup = "profile" | "main" | "account" | "help" | "footer";
-
 export type SettingsItem = {
   /** A stable name for the item, used to find its control and in tests. */
   id: string;
   label: string;
-  group: SettingsGroup;
   kind: SettingsKind;
   available: boolean;
   /** A short line under the label, such as the current value. */
   hint?: string;
   /** For a page: its title at the top, when it differs from the label. */
   title?: string;
-  /** For a page: the items it holds, in order. */
+  /** For a page: the items it holds, in order. A page can hold pages. */
   children?: SettingsItem[];
   /** For a link: where it goes. */
   href?: string;
   /** For a link: opens in a new tab, or the mail app for a mail link. */
   external?: boolean;
-  /** Shown on its own, with space above it. */
+  /** Shown on its own, with a line above it. */
   apart?: boolean;
 };
 
@@ -45,39 +40,34 @@ export const CONTACT_EMAIL = "ajerofranklin_dev@proton.me";
 /** The documentation the "Getting started" link opens. */
 export const GETTING_STARTED_URL = docsUrl("docs/development.md");
 
-type Child = Omit<SettingsItem, "group">;
-
 function page(
   id: string,
   label: string,
-  group: SettingsGroup,
-  children: Child[],
+  children: SettingsItem[],
   extra: Partial<SettingsItem> = {},
 ): SettingsItem {
-  const items = children.map((child) => ({ ...child, group }));
   return {
     id,
     label,
-    group,
     kind: "page",
-    // A page opens when anything on it can be used.
-    available: items.some((child) => child.available),
-    children: items,
+    // A page opens when anything on it can be used; otherwise it shows "Soon".
+    available: children.some((child) => child.available),
+    children,
     ...extra,
   };
 }
 
-function soon(id: string, label: string, kind: SettingsKind, hint?: string): Child {
+function soon(id: string, label: string, kind: SettingsKind, hint?: string): SettingsItem {
   return { id, label, kind, available: false, ...(hint ? { hint } : {}) };
 }
 
+/** The main list: one row per page. */
 export const SETTINGS_ITEMS: readonly SettingsItem[] = [
-  page("account", "Account", "profile", [
-    { id: "account-name", label: "Your name", kind: "action", available: true },
+  page("profile", "Profile", [
+    { id: "name", label: "Your name", kind: "action", available: true },
     soon("email", "Email", "action", "Comes with sign-in"),
   ]),
-  page("general", "General", "main", [
-    { id: "name", label: "Name", kind: "action", available: true },
+  page("general", "General", [
     { id: "theme", label: "Theme", kind: "action", available: true },
     soon("accent-colour", "Accent colour", "action", "Orange"),
     soon("language", "Language", "action", "English"),
@@ -91,11 +81,11 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     },
     soon("haptic-feedback", "Haptic feedback", "toggle"),
   ]),
-  page("notifications", "Notifications", "main", [
+  page("notifications", "Notifications", [
     soon("reply-ready", "When a reply is ready", "toggle"),
     soon("memory-updates", "When a memory changes", "toggle"),
   ]),
-  page("preferences", "Preferences", "main", [
+  page("memory-and-privacy", "Memory and privacy", [
     soon("memory", "Memory", "toggle", "Keep and use memories in replies"),
     soon("custom-instructions", "Custom instructions", "action"),
     {
@@ -105,87 +95,54 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
       available: true,
       href: "/memories",
     },
+    soon("incognito", "Incognito mode", "toggle", "Chats that are not kept or remembered"),
+    page("storage", "Storage", [
+      { id: "conversation-count", label: "Conversations", kind: "action", available: true },
+      {
+        id: "memory-count",
+        label: "Memories",
+        kind: "link",
+        available: true,
+        href: "/memories",
+      },
+      { id: "export-memories", label: "Export memories", kind: "action", available: true },
+      soon("delete-all-conversations", "Delete all conversations", "action"),
+    ]),
   ]),
-  {
-    id: "incognito",
-    label: "Incognito mode",
-    group: "main",
-    kind: "toggle",
-    available: false,
-    hint: "Chats that are not kept or remembered",
-  },
-  page("storage", "Storage", "main", [
-    { id: "conversation-count", label: "Conversations", kind: "action", available: true },
+  page("account", "Account", [
+    page("security", "Security and login", [
+      soon("password", "Password", "action"),
+      soon("two-factor", "Two-factor authentication", "toggle"),
+      soon("sessions", "Active sessions", "action"),
+    ]),
+    soon("usage", "Usage and limits", "action"),
+    soon("credits", "Credits", "action"),
+    page("manage-accounts", "Manage accounts", [soon("add-account", "Add account", "action")]),
+    { ...soon("sign-out", "Sign out", "action"), apart: true },
+  ]),
+  page("help-and-legal", "Help and legal", [
     {
-      id: "memory-count",
-      label: "Memories",
+      id: "getting-started",
+      label: "Getting started",
       kind: "link",
       available: true,
-      href: "/memories",
+      href: GETTING_STARTED_URL,
+      external: true,
     },
-    { id: "export-memories", label: "Export memories", kind: "action", available: true },
-    soon("delete-all-conversations", "Delete all conversations", "action"),
+    {
+      id: "contact",
+      label: "Contact",
+      kind: "link",
+      available: true,
+      href: `mailto:${CONTACT_EMAIL}`,
+      external: true,
+      hint: CONTACT_EMAIL,
+    },
+    { ...soon("discord", "Discord", "link"), external: true },
+    soon("privacy", "Privacy policy", "link"),
+    soon("terms", "Terms and conditions", "link"),
   ]),
-  page("security", "Security and login", "account", [
-    soon("password", "Password", "action"),
-    soon("two-factor", "Two-factor authentication", "toggle"),
-    soon("sessions", "Active sessions", "action"),
-  ]),
-  page("usage", "Usage and limits", "account", [
-    soon("usage-messages", "Messages this month", "action"),
-    soon("usage-limits", "Plan limits", "action"),
-  ]),
-  page("credits", "Credits", "account", [
-    soon("credit-balance", "Balance", "action"),
-    soon("buy-credits", "Buy credits", "action"),
-  ]),
-  page("manage-accounts", "Manage accounts", "account", [
-    soon("add-account", "Add account", "action"),
-  ]),
-  {
-    id: "getting-started",
-    label: "Getting started",
-    group: "help",
-    kind: "link",
-    available: true,
-    href: GETTING_STARTED_URL,
-    external: true,
-  },
-  {
-    id: "contact",
-    label: "Contact",
-    group: "help",
-    kind: "link",
-    available: true,
-    href: `mailto:${CONTACT_EMAIL}`,
-    external: true,
-    hint: CONTACT_EMAIL,
-  },
-  {
-    id: "discord",
-    label: "Discord",
-    group: "help",
-    kind: "link",
-    available: false,
-    external: true,
-  },
-  { id: "privacy", label: "Privacy policy", group: "footer", kind: "link", available: false },
-  { id: "terms", label: "Terms and conditions", group: "footer", kind: "link", available: false },
-  {
-    id: "sign-out",
-    label: "Sign out",
-    group: "footer",
-    kind: "action",
-    available: false,
-    apart: true,
-  },
 ];
-
-/** The headings of the groups that have one. */
-export const GROUP_HEADINGS: Partial<Record<SettingsGroup, string>> = {
-  account: "Account",
-  help: "Help",
-};
 
 /** Every item, pages first and then what they hold, in order. */
 export function allSettingsItems(items: readonly SettingsItem[] = SETTINGS_ITEMS): SettingsItem[] {
@@ -203,4 +160,21 @@ export function findSettingsItem(
 /** The title at the top of a page. */
 export function pageTitle(item: SettingsItem): string {
   return item.title ?? item.label;
+}
+
+/** The pages that lead to an item, outermost first, or null when it is not in the list. */
+export function settingsPath(
+  id: string,
+  items: readonly SettingsItem[] = SETTINGS_ITEMS,
+): SettingsItem[] | null {
+  for (const item of items) {
+    if (item.id === id) {
+      return [];
+    }
+    const inner = settingsPath(id, item.children ?? []);
+    if (inner !== null) {
+      return [item, ...inner];
+    }
+  }
+  return null;
 }

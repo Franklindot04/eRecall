@@ -3,6 +3,7 @@ import { Outfit } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { sidebarScript } from "@/lib/sidebar-state";
 import { THEME_COLORS, themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -35,8 +36,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    // The script in <head> sets data-theme before the first paint, so React is
-    // told to accept the attribute it finds. Dark is the default.
+    // The scripts in <head> set data-theme, and data-sidebar once a choice is
+    // saved, before the first paint, so React is told to accept the attributes
+    // it finds. Dark is the default.
     <html
       lang="en"
       data-theme="dark"
@@ -45,6 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: sidebarScript }} />
       </head>
       <body>
         <AppShell>{children}</AppShell>

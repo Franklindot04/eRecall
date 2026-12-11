@@ -180,7 +180,7 @@ export function ConversationItem({
         onClick={() => onOpen(conversation.id)}
         disabled={disabled}
         aria-current={isSelected ? "true" : undefined}
-        className={`min-w-0 flex-1 truncate rounded-[9px] pr-1 pl-[11px] text-left text-[14.6px] leading-[35.5px] disabled:opacity-50 touch:leading-[44px] ${
+        className={`min-w-0 flex-1 truncate rounded-[9px] pr-1 pl-[11px] text-left text-[14.5px] leading-[34px] disabled:opacity-50 touch:leading-[44px] ${
           isSelected ? "text-fg" : "text-fg-soft group-hover:text-fg"
         }`}
       >

@@ -36,13 +36,12 @@ export function LogoMark({
   );
 }
 
-type TileSize = "small" | "sidebar" | "card" | "home";
+type TileSize = "small" | "sidebar" | "home";
 
 const tiles: Record<TileSize, { box: string; mark: number; stroke: number; large: boolean }> = {
   // Next to replies in the chat.
   small: { box: "h-7 w-7 rounded-[8px]", mark: 17, stroke: 1.9, large: false },
   sidebar: { box: "h-10 w-10 rounded-[11px]", mark: 24, stroke: 1.9, large: false },
-  card: { box: "h-11 w-11 rounded-[12px]", mark: 26, stroke: 1.9, large: true },
   home: { box: "h-14 w-14 rounded-[15px]", mark: 32, stroke: 1.8, large: true },
 };
 
