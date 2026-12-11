@@ -5,11 +5,10 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.db.models import User
+from app.db.local_user import find_local_user_id
 from app.embeddings import EmbeddingProvider
 from app.memory import MemoryExtractor, MemoryReconciler
 from app.providers import ChatProvider
@@ -29,20 +28,9 @@ def get_provider(request: Request) -> ChatProvider:
     return provider
 
 
-async def get_local_user_id(
-    request: Request, session: Annotated[AsyncSession, Depends(get_session)]
-) -> uuid.UUID:
-    """Find the local user created by the first migration.
-
-    The user is looked up by the display name in ERECALL_LOCAL_USER_NAME.
-    """
-    settings: Settings = request.app.state.settings
-    user_id = await session.scalar(
-        select(User.id)
-        .where(User.display_name == settings.local_user_name)
-        .order_by(User.created_at)
-        .limit(1)
-    )
+async def get_local_user_id(session: Annotated[AsyncSession, Depends(get_session)]) -> uuid.UUID:
+    """Find the local user created by the first migration."""
+    user_id = await find_local_user_id(session)
     if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

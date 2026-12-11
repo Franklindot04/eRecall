@@ -4,9 +4,17 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
 from app.db.models import MAX_MEMORY_LENGTH
+from app.names import clean_display_name
 
 MAX_MESSAGE_LENGTH = 8000
 MAX_TITLE_LENGTH = 200
@@ -148,3 +156,29 @@ class MemoryExport(BaseModel):
     """Every memory of the user, active and archived, newest first."""
 
     memories: list[MemoryExportItem]
+
+
+MAX_DISPLAY_NAME_LENGTH = 60
+
+# Cleaned first, then measured: 1 to 60 characters once line breaks, control
+# characters and repeated spaces are gone.
+DisplayName = Annotated[
+    Annotated[str, StringConstraints(strict=True)],
+    AfterValidator(clean_display_name),
+    StringConstraints(min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH),
+]
+
+
+class ProfileRead(BaseModel):
+    """The local profile. Both fields are null while no name is set."""
+
+    display_name: str | None
+    initials: str | None
+
+
+class ProfileUpdate(BaseModel):
+    """Body for changing the display name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayName

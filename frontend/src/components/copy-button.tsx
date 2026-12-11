@@ -82,7 +82,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
   const shown =
     status === "idle"
-      ? "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+      ? "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 touch:opacity-100"
       : "opacity-100";
 
   return (
@@ -91,7 +91,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         type="button"
         aria-label={label}
         onClick={() => void copy()}
-        className={`rounded-md border border-line bg-surface px-2 py-0.5 font-sans text-xs text-fg-muted transition-opacity hover:bg-surface-hover hover:text-fg ${shown}`}
+        className={`rounded-[8px] border border-line bg-surface-hover px-2 py-0.5 font-sans text-xs text-fg-muted transition-opacity hover:bg-surface-active hover:text-fg ${shown}`}
       >
         {labels[status]}
       </button>

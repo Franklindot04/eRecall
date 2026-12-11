@@ -39,9 +39,9 @@ function fencedBlock(pre: TreeNode | undefined): FencedBlock | null {
 
 function DraftCard({ source, isMarkdown }: { source: string; isMarkdown: boolean }) {
   return (
-    <div className="group my-3 rounded-xl border border-line bg-surface p-4 shadow-xs first:mt-0 last:mb-0">
+    <div className="group my-3 rounded-[18px] border border-card-line bg-surface p-4 first:mt-0 last:mb-0">
       <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
-        <span className="text-xs font-medium text-fg-faint">Draft</span>
+        <span className="text-[12.5px] tracking-[0.4px] text-accent-text uppercase">Draft</span>
         <CopyButton label="Copy draft" text={isMarkdown ? source : markdownToPlainText(source)} />
       </div>
       <MessageMarkdown content={source} />
@@ -51,8 +51,8 @@ function DraftCard({ source, isMarkdown }: { source: string; isMarkdown: boolean
 
 function CodeBlock({ source, language }: { source: string; language: string | null }) {
   return (
-    <div className="group my-3 overflow-hidden rounded-xl border border-line bg-bg-subtle first:mt-0 last:mb-0">
-      <div className="flex min-h-8 items-center justify-between gap-2 border-b border-line px-3 py-1">
+    <div className="group my-3 overflow-hidden rounded-[14px] border border-card-line bg-bg-subtle first:mt-0 last:mb-0">
+      <div className="flex min-h-8 items-center justify-between gap-2 border-b border-card-line bg-surface px-3 py-1">
         <span className="font-mono text-xs text-fg-faint">{language ?? ""}</span>
         <CopyButton label="Copy code" text={source} />
       </div>

@@ -6,6 +6,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { EveryReplyMark } from "@/components/every-reply-mark";
 import { ArchiveIcon, PencilIcon, RestoreIcon, TrashIcon } from "@/components/icons";
 import { dangerButton, field, primaryButton, secondaryButton, smallButton } from "@/components/ui";
+import { useSpelling } from "@/components/use-spelling";
 import {
   MAX_MEMORY_LENGTH,
   MEMORY_TYPES,
@@ -13,6 +14,7 @@ import {
   type MemoryChanges,
   type MemoryType,
 } from "@/lib/api";
+import { spellingAttributes } from "@/lib/spelling";
 
 export const typeLabels: Record<MemoryType, string> = {
   fact: "Fact",
@@ -32,6 +34,7 @@ type MemoryCardProps = {
 
 /** One memory: its marks, its text, where it came from, and what can be done with it. */
 export function MemoryCard({ memory, busy, onChange, onDelete }: MemoryCardProps) {
+  const spelling = useSpelling();
   const [mode, setMode] = useState<Mode>("view");
   const [content, setContent] = useState(memory.content);
   const [type, setType] = useState<MemoryType>(memory.type);
@@ -111,7 +114,7 @@ export function MemoryCard({ memory, busy, onChange, onDelete }: MemoryCardProps
 
   const marks = (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-      <span className="rounded-md bg-surface-active px-2 py-0.5 font-medium text-fg-muted">
+      <span className="rounded-[8px] bg-surface-active px-2 py-0.5 font-medium text-fg-muted">
         {typeLabels[memory.type]}
       </span>
       {memory.applies_to_every_reply && <EveryReplyMark />}
@@ -144,6 +147,7 @@ export function MemoryCard({ memory, busy, onChange, onDelete }: MemoryCardProps
             value={content}
             onChange={(event) => setContent(event.target.value)}
             maxLength={MAX_MEMORY_LENGTH}
+            {...spellingAttributes(spelling)}
             rows={3}
             required
             disabled={busy}
@@ -159,7 +163,7 @@ export function MemoryCard({ memory, busy, onChange, onDelete }: MemoryCardProps
             value={type}
             onChange={(event) => setType(event.target.value as MemoryType)}
             disabled={busy}
-            className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-fg"
+            className="rounded-[10px] border border-line bg-surface px-2 py-1.5 text-sm text-fg touch:min-h-11"
           >
             {MEMORY_TYPES.map((value) => (
               <option key={value} value={value}>
@@ -197,7 +201,7 @@ export function MemoryCard({ memory, busy, onChange, onDelete }: MemoryCardProps
           aria-disabled={busy}
           onClick={toggleEveryReply}
           aria-label={`Use in every reply: ${memory.content}`}
-          className="inline-flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-[13px] text-fg-muted hover:text-fg aria-disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-[10px] px-1.5 py-0.5 text-[13px] text-fg-muted hover:text-fg aria-disabled:opacity-50 touch:min-h-11"
         >
           <span
             aria-hidden="true"
@@ -235,7 +239,7 @@ export function MemoryCard({ memory, busy, onChange, onDelete }: MemoryCardProps
               leave(deleteButton.current);
             }
           }}
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-danger-line bg-danger-soft px-3 py-2"
+          className="flex flex-wrap items-center gap-2 rounded-[12px] border border-danger-line bg-danger-soft px-3 py-2"
         >
           <p className="flex-1 text-[13px] text-danger-text">
             Delete this memory? This cannot be undone.
@@ -259,12 +263,12 @@ export function MemoryCard({ memory, busy, onChange, onDelete }: MemoryCardProps
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line pt-3">
+        <div className="-mx-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line px-2 pt-3">
           <p className="min-w-0 truncate text-[13px] text-fg-faint">
             From{" "}
             <Link
               href={`/?conversation=${encodeURIComponent(memory.conversation_id)}`}
-              className="rounded text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-current"
+              className="rounded text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-current touch:py-[14px]"
             >
               {memory.conversation_title ?? "Untitled conversation"}
             </Link>

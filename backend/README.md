@@ -17,6 +17,8 @@ This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It s
 | `PATCH /memories/{id}` | Body: any of `content` (1 to 500 characters), `type`, `status` (`active` or `archived`) and `applies_to_every_reply` (`true` or `false`). New content is embedded again and its vector upserted. A change to content or type sets `edited` to true and `confidence` to 1.0; changing `applies_to_every_reply` does not. A status change is copied to the vector store. Returns the memory, or 404. |
 | `DELETE /memories/{id}` | Deletes the memory and its vector. Returns 204, or 404. |
 | `GET /memories/export` | Downloads every memory, active and archived, as `erecall-memories.json`: `{"memories": [...]}` with type, content, confidence, status, `edited`, `applies_to_every_reply`, `created_at`, `updated_at`, the source message id and text, and the conversation id and title. Vectors are never included. |
+| `GET /profile` | Returns the local user's `display_name` and `initials` (up to two capital letters, from the first and last words). Both are `null` while no name is set, which is while the name is still the placeholder in `ERECALL_LOCAL_USER_NAME`. |
+| `PATCH /profile` | Body: `{"display_name": "..."}`. The name is trimmed and must be 1 to 60 characters; anything else, or any other field, returns 422 and changes nothing. Returns the profile as `GET /profile` does. |
 
 A conversation without a title takes the start of its first message as its title. Every route works on the local user's data only; another user's conversation or memory returns 404.
 
@@ -27,23 +29,24 @@ A conversation without a title takes the start of its first message as its title
 3. `app/dependencies.py`: request dependencies shared by the routes.
 4. `app/conversations.py`: the conversation routes.
 5. `app/memories.py`: the memory routes.
-6. `app/schemas.py`: request and response models.
-7. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, and the session factory.
-8. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
-9. `app/chat/`: the draft instruction sent first with every chat request.
-10. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the `MemoryReconciler` protocol with `FakeMemoryReconciler` and `LanguageModelMemoryReconciler` in `reconcile.py`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
-11. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
-12. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
-13. `app/maintenance/`: upkeep commands: removing empty conversations and archiving old event memories.
-14. `app/observability/`: JSON log lines, the request log line, OpenTelemetry set-up, the metrics, and the wrappers that trace provider calls.
-15. `app/evals/`: the evaluation command and its suites and scores.
-16. `evals/`: the made-up evaluation data, `extraction.json`, `retrieval.json` and `reconcile.json`, and the fake-provider limits in `thresholds.json`.
-17. `migrations/` and `alembic.ini`: database migrations.
-18. `tests/`: tests for the API, the providers, memory extraction, reconciliation, memory controls, embeddings, the vector store, retrieval, the draft instruction, the upkeep commands, the evaluation scores, logs and telemetry, the migrations, health and CORS.
-19. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
-20. `uv.lock`: the locked dependency versions.
-21. `.python-version`: the Python version, 3.14.
-22. `.env.example`: every backend variable, with empty values.
+6. `app/profile.py`: the profile routes, the display name and the initials.
+7. `app/schemas.py`: request and response models.
+8. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, finding the local user, and the session factory.
+9. `app/providers/`: the `ChatProvider` protocol, `FakeChatProvider` and `CompatibleChatProvider`.
+10. `app/chat/`: the instruction sent first with every chat request: the draft guidance and, when a name is set, the line with the user's name.
+11. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the `MemoryReconciler` protocol with `FakeMemoryReconciler` and `LanguageModelMemoryReconciler` in `reconcile.py`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
+12. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
+13. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
+14. `app/maintenance/`: upkeep commands: removing empty conversations and archiving old event memories.
+15. `app/observability/`: JSON log lines, the request log line, OpenTelemetry set-up, the metrics, and the wrappers that trace provider calls.
+16. `app/evals/`: the evaluation command and its suites and scores.
+17. `evals/`: the made-up evaluation data, `extraction.json`, `retrieval.json` and `reconcile.json`, and the fake-provider limits in `thresholds.json`.
+18. `migrations/` and `alembic.ini`: database migrations.
+19. `tests/`: tests for the API, the providers, memory extraction, reconciliation, memory controls, embeddings, the vector store, retrieval, the draft instruction, the profile and the name line, the upkeep commands, the evaluation scores, logs and telemetry, the migrations, health and CORS.
+20. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
+21. `uv.lock`: the locked dependency versions.
+22. `.python-version`: the Python version, 3.14.
+23. `.env.example`: every backend variable, with empty values.
 
 ## Requirements
 
@@ -107,6 +110,8 @@ Candidates from one message are handled one at a time, so a later one is compare
 ## Draft blocks
 
 `DRAFT_INSTRUCTION` in `app/chat/instructions.py` is the first message of every chat request. It asks the model to put only the part of a reply that the user will take and use elsewhere, such as an email, a letter, a story, a README or a document, in a fenced block opened with four backticks and `draft`, or `draft markdown` for Markdown. Four backticks keep any code fences inside intact. Lead-ins, answers, explanations, advice and small talk stay outside, and code stays in normal code blocks. When it is unclear, or when the user asks for no copy button or says they do not want their text in a copy box, the model uses no draft block. The frontend turns these blocks into draft cards. There is no setting for copy buttons; a lasting preference the user states is kept as a normal memory.
+
+When the user has set a name with `PATCH /profile`, one short line, for example "The user's name is Sam.", is added at the end of this instruction. Without a name the instruction is sent as it is. The line, like the rest of the instruction, is never stored as a message.
 
 ## Reindex memories
 
@@ -214,7 +219,7 @@ The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They ru
 | `ERECALL_CORS_ORIGINS` | `http://127.0.0.1:3000` | Comma-separated list of origins allowed to call the API from a browser. |
 | `ERECALL_DATABASE_URL` | none, required | Database for the app and the migrations. |
 | `ERECALL_TEST_DATABASE_URL` | none, required for tests | Database for the tests. |
-| `ERECALL_LOCAL_USER_NAME` | `Local user` | Display name used to find the local user. |
+| `ERECALL_LOCAL_USER_NAME` | `Local user` | The placeholder display name the first migration gives the local user. While the name is still this value, no name is set. The local user is the first user, found by age, so changing the name never loses it. |
 | `ERECALL_LLM_PROVIDER` | `fake` | `fake` or `compatible`. |
 | `ERECALL_LLM_BASE_URL` | none | Base URL of a chat completions service. Required for `compatible`. |
 | `ERECALL_LLM_API_KEY` | none | Bearer key for that service. Required for `compatible`. |

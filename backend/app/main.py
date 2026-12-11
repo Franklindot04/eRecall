@@ -25,6 +25,7 @@ from app.observability import (
     setup_logging,
     setup_telemetry,
 )
+from app.profile import router as profile_router
 from app.providers import ChatProvider, build_provider
 from app.vectors import VectorStore, build_vector_store
 
@@ -95,6 +96,7 @@ def create_app(
 
     application.include_router(conversations_router)
     application.include_router(memories_router)
+    application.include_router(profile_router)
 
     return application
 
