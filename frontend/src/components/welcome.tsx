@@ -8,7 +8,7 @@ import { LogoTile } from "@/components/logo-mark";
 import { useProfile } from "@/components/profile-context";
 import { useShell } from "@/components/shell-context";
 import { signInPath } from "@/lib/auth";
-import { type GreetingKind, greetingForVisit, greetingParts } from "@/lib/greeting";
+import { type GreetingKind, greetingForVisit, greetingParts, showAddName } from "@/lib/greeting";
 import { HOME_CARDS, type HomeCard, cardLink } from "@/lib/home-cards";
 
 export const SUGGESTED_PROMPTS: readonly string[] = [
@@ -88,10 +88,11 @@ function Greeting() {
 
 /**
  * Under the heading: for a guest, a note that memories are off with a link to
- * sign in; otherwise "Add your name" while no name is set. Its line is always kept.
+ * sign in; otherwise "Add your name" while there is no profile name and no
+ * account name. Its line is always kept.
  */
 function AddName() {
-  const { name, settled, isGuest } = useProfile();
+  const { name, accountName, settled, isGuest } = useProfile();
   const { openSettingsInSidebar } = useShell();
   if (isGuest) {
     return (
@@ -111,7 +112,7 @@ function AddName() {
   }
   return (
     <div className="mt-1.5 flex h-6 items-center tiny:mt-0">
-      {settled && name === null && (
+      {settled && showAddName({ name, accountName, isGuest }) && (
         <button
           type="button"
           onClick={() => openSettingsInSidebar("name")}

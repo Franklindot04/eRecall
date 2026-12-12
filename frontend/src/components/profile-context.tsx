@@ -12,6 +12,7 @@ import {
 
 import { useAuth } from "@/components/use-auth";
 import { type Profile, getProfile, updateProfile } from "@/lib/api";
+import { firstName } from "@/lib/greeting";
 
 /** How long the greeting waits for the profile before it shows without the name. */
 const PROFILE_WAIT_MS = 1500;
@@ -22,7 +23,7 @@ type ProfileState = {
   initials: string | null;
   /** The name the account came with, such as the GitHub name. Null for guests. */
   accountName: string | null;
-  /** The name to greet with: the profile name, else the account's name. */
+  /** The first word of the profile name, else of the account's name, to greet with. */
   greetingName: string | null;
   /** The account's email. Null for guests. */
   email: string | null;
@@ -82,7 +83,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       name,
       initials: profile?.initials ?? null,
       accountName,
-      greetingName: name ?? accountName,
+      greetingName: firstName(name) ?? firstName(accountName),
       email: user?.email ?? profile?.email ?? null,
       isGuest: auth.status === "guest" || profile?.is_guest === true,
       settled,
