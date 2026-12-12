@@ -1,3 +1,4 @@
+import { authorizationHeader, handleUnauthorized } from "@/lib/auth";
 import { apiUrl } from "@/lib/config";
 
 export type MessageRole = "user" | "assistant";
@@ -64,10 +65,13 @@ export const MAX_MEMORY_LENGTH = 500;
 
 export const EXPORT_FILE_NAME = "erecall-memories.json";
 
-/** The local profile. Both fields are null while no name is set. */
+/** The current user's profile. The name and initials are null while no name is set. */
 export type Profile = {
   display_name: string | null;
   initials: string | null;
+  /** The account's email; null for guests. */
+  email: string | null;
+  is_guest: boolean;
 };
 
 export const MAX_NAME_LENGTH = 60;
@@ -105,21 +109,38 @@ function detailText(body: unknown): string | null {
   return null;
 }
 
+/** The request headers: the sign-in token, and any others given. */
+async function headersWith(extra: Record<string, string>): Promise<Record<string, string>> {
+  const authorization = await authorizationHeader();
+  return authorization ? { ...extra, Authorization: authorization } : extra;
+}
+
+/**
+ * Turns a failed response into an ApiError. A 401 also drops the session and
+ * sends the user to the sign-in page.
+ */
+async function failure(response: Response): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => null);
+  const message = detailText(body) ?? `The request failed with status ${response.status}.`;
+  if (response.status === 401) {
+    await handleUnauthorized();
+  }
+  return new ApiError(response.status, message);
+}
+
 async function send(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}${path}`, {
       ...init,
       cache: "no-store",
-      headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+      headers: await headersWith(init?.body ? { "Content-Type": "application/json" } : {}),
     });
   } catch {
     throw new ApiError(0, "The backend could not be reached.");
   }
   if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const message = detailText(body) ?? `The request failed with status ${response.status}.`;
-    throw new ApiError(response.status, message);
+    throw await failure(response);
   }
   return response;
 }
@@ -318,9 +339,11 @@ async function streamEvents(
       method: "POST",
       cache: "no-store",
       signal,
-      headers: init.body
-        ? { "Content-Type": "application/json", Accept: "text/event-stream" }
-        : { Accept: "text/event-stream" },
+      headers: await headersWith(
+        init.body
+          ? { "Content-Type": "application/json", Accept: "text/event-stream" }
+          : { Accept: "text/event-stream" },
+      ),
     });
   } catch (caught) {
     if (isAbortError(caught)) {
@@ -329,9 +352,7 @@ async function streamEvents(
     throw new ApiError(0, "The backend could not be reached.");
   }
   if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const message = detailText(body) ?? `The request failed with status ${response.status}.`;
-    throw new ApiError(response.status, message);
+    throw await failure(response);
   }
   if (response.body === null) {
     throw new ApiError(0, STREAM_CLOSED);

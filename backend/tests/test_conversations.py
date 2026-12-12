@@ -10,7 +10,7 @@ from app.config import Settings
 from app.db.models import Message
 from app.providers import ChatMessage, ChatReply, ProviderError
 from app.schemas import MAX_MESSAGE_LENGTH
-from tests.conftest import CLEAR_TABLES, build_app
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES, build_app
 
 
 def _time(value: str) -> datetime:
@@ -143,7 +143,9 @@ async def test_provider_failure_returns_502_and_keeps_user_message(
     application = build_app(test_settings, provider=provider)
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             conversation = (await client.post("/conversations")).json()
 
@@ -170,7 +172,9 @@ async def test_failed_reply_still_moves_the_conversation_first(test_settings: Se
     application = build_app(test_settings, provider=FailingProvider())
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             first = (await client.post("/conversations", json={"title": "First"})).json()
             second = (await client.post("/conversations", json={"title": "Second"})).json()
@@ -220,7 +224,9 @@ async def test_draft_instruction_is_sent_first_and_never_stored(test_settings: S
     application = build_app(test_settings, provider=provider)
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             conversation = (await client.post("/conversations")).json()
             url = f"/conversations/{conversation['id']}/messages"

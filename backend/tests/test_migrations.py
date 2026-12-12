@@ -50,7 +50,7 @@ async def _revision(database_url: str) -> str:
         await engine.dispose()
 
 
-HEAD = "0006"
+HEAD = "0007"
 BOOLEAN_FALSE = ("boolean", "NO", "false")
 
 
@@ -106,3 +106,71 @@ def test_migration_0006_upgrades_and_downgrades(test_database_url: str) -> None:
 
     assert asyncio.run(_revision(test_database_url)) == HEAD
     assert asyncio.run(_column(test_database_url, "messages", "stopped")) == BOOLEAN_FALSE
+
+
+USER_COLUMNS = {
+    "auth_subject": ("character varying", "YES", None),
+    "email": ("character varying", "YES", None),
+    "is_guest": BOOLEAN_FALSE,
+    "guest_token_hash": ("character varying", "YES", None),
+    "last_seen_at": ("timestamp with time zone", "YES", None),
+}
+
+
+async def _unique_constraints(database_url: str) -> set[str]:
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.connect() as connection:
+            rows = await connection.execute(
+                text(
+                    "SELECT constraint_name FROM information_schema.table_constraints "
+                    "WHERE table_name = 'users' AND constraint_type = 'UNIQUE'"
+                )
+            )
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
+async def _local_user(database_url: str) -> tuple[object, ...]:
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.connect() as connection:
+            row = (
+                await connection.execute(
+                    text(
+                        "SELECT id, display_name, created_at FROM users "
+                        "ORDER BY created_at, id LIMIT 1"
+                    )
+                )
+            ).one()
+            return tuple(row)
+    finally:
+        await engine.dispose()
+
+
+def _user_columns(database_url: str) -> dict[str, tuple[str, str, str] | None]:
+    return {name: asyncio.run(_column(database_url, "users", name)) for name in USER_COLUMNS}
+
+
+def test_migration_0007_upgrades_and_downgrades(test_database_url: str) -> None:
+    config = _config(test_database_url)
+    local_before = asyncio.run(_local_user(test_database_url))
+    keys = {"users_auth_subject_key", "users_guest_token_hash_key"}
+    try:
+        assert asyncio.run(_revision(test_database_url)) == HEAD
+        assert _user_columns(test_database_url) == USER_COLUMNS
+        assert keys <= asyncio.run(_unique_constraints(test_database_url))
+
+        command.downgrade(config, "0006")
+        assert asyncio.run(_revision(test_database_url)) == "0006"
+        assert set(_user_columns(test_database_url).values()) == {None}
+        assert not keys & asyncio.run(_unique_constraints(test_database_url))
+        assert asyncio.run(_column(test_database_url, "messages", "stopped")) == BOOLEAN_FALSE
+        assert asyncio.run(_local_user(test_database_url)) == local_before
+    finally:
+        command.upgrade(config, "head")
+
+    assert asyncio.run(_revision(test_database_url)) == HEAD
+    assert _user_columns(test_database_url) == USER_COLUMNS
+    assert asyncio.run(_local_user(test_database_url)) == local_before

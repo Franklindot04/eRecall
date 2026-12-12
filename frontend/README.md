@@ -10,7 +10,7 @@ The app fills the window at every width, with no outer margin, rounded corners o
 2. How many recent conversations it lists follows the sidebar's height: the list fills at most about half of the sidebar, lists at most 8, and shows at least 5 when there are that many. While Settings is open from 768 px up, the Features section steps aside and the list may take its room, up to 12 rows, always keeping a gap of at least 16 px between "View more" and the panel; it keeps at least 3 rows, and below that the panel gets shorter instead. In short windows the Features section is left out, so the list and Settings keep their room. On touch screens from 768 px up that are shorter than 960 px, the Features section is left out too, as the top bar already links to both pages.
 3. "View more" and the search button open a dialog in the middle of the window with every conversation, grouped as Today, Yesterday, Previous 7 days and Older by their last message, and a search box that keeps the titles holding every word you type. Each row has the same menu and Delete as in the sidebar, and the list scrolls inside the dialog. Down from the search box goes to the first conversation, Up and Down move between them, and Enter opens one, which closes the dialog. Escape first empties the search box, then closes the dialog; focus stays inside it while it is open and goes back to the button that opened it. Below 768 px it is a full-screen sheet.
 4. Each conversation has a small menu, opened with its "..." button, that holds Delete. Delete asks for confirmation in place, with a second "Delete" and a "Cancel", and says that the memories from that conversation are deleted too. Deleting the open conversation returns to a draft.
-5. The account row at the bottom shows your initials, or a person icon, your name or "Add your name", and "Local mode" under it. Pressing it opens Settings just above it, and pressing it again closes Settings. While you have not upgraded, an "Upgrade" pill sits at its end; plans are not built yet, so `src/lib/plan.ts` always answers "not upgraded", the pill does nothing, and screen readers hear it as "Upgrade, Soon".
+5. The account row at the bottom shows your initials, or a person icon, your name or your email, and your email under it; a guest sees "Guest" with a Sign in button. Pressing it opens Settings just above it, and pressing it again closes Settings. While a signed-in user has not upgraded, an "Upgrade" pill sits at its end; plans are not built yet, so `src/lib/plan.ts` always answers "not upgraded", the pill does nothing, and screen readers hear it as "Upgrade, Soon".
 6. From 768 px up the collapse button turns the sidebar into a 64 px icon strip, and the main area takes the room it frees. The strip holds the logo, a button that opens the sidebar again, New chat, search, Memories, and your avatar at the bottom, which opens the sidebar with Settings open. Every strip button has a label for screen readers and a tooltip that shows on hover and on keyboard focus. The choice is saved in browser storage under `erecall-sidebar`; when storage is blocked it still applies to the open page. A small script in `<head>` applies the saved choice before the first paint. Until a choice is saved the sidebar starts as the strip between 768 and 1024 px, so the page has room, and open from 1024 px up. Collapsing moves focus to the strip's open button, and opening moves it to the collapse button.
 7. Below 768 px the sidebar is a drawer. The menu button in the top bar opens it and moves focus into it. Escape, a click outside it, or choosing a conversation closes it, and focus goes back to the menu button. While it is open, Tab stays inside it and the rest of the page cannot be reached.
 8. The top bar has Home, Memories and Help, a small dot for the backend status (green when `/health` answers, red when it does not, with the text read out to screen readers), the Tips button and the account button, which shows the initials of your name, or a person icon while no name is set. Only the current page's link is underlined; opening a panel never moves or adds the underline. Home opens the home screen, a new conversation.
@@ -37,20 +37,32 @@ The reading surface has its own variables, `--reading-bg` and `--glow-reading` (
 
 Text colours meet a contrast of at least 4.5:1 against their backgrounds in both themes, including the top bar links over the glow.
 
+## Signing in
+
+Every page but `/sign-in` needs someone signed in, as an account or a guest. With nobody signed in, the app opens `/sign-in?next=<page>` and goes back to that page afterwards. Until the session is read, the frame stays empty, so nothing of another account is shown.
+
+1. `src/lib/auth.ts` wraps the two providers. With `NEXT_PUBLIC_AUTH_PROVIDER=supabase` and the Supabase URL and publishable key set, it uses `@supabase/supabase-js`, which keeps the session in browser storage and refreshes it before it expires. Otherwise it uses the fake provider, for local work: any made-up email and a password of at least 8 characters sign in at once, "Email me a link" and the GitHub and Google buttons sign in at once too, and the token `fake:<subject>:<email>` is kept under `erecall-auth`. The backend must use its fake provider as well.
+2. `src/lib/api.ts` adds `Authorization: Bearer <token>`, or `Authorization: Guest <token>`, to every request, streamed replies included. A 401 drops the session and opens the sign-in page, remembering the page.
+3. The sign-in page has the logo and a short line, "Continue with GitHub", "Continue with Google" when `NEXT_PUBLIC_AUTH_GOOGLE=true`, email and password with Sign in and Create account, "Email me a link", and "Continue as guest". Errors are shown in plain words, including "Confirm your email first" when Supabase refuses an unconfirmed email, and errors the sign-in service puts in the address after a redirect. On phones it is one column; from 768 px up the logo and line sit to the left of the form. It follows the theme.
+4. The account row shows the profile name, or the account's name (such as the GitHub name), or the email, with the email under it, and Upgrade. A guest sees "Guest", "Memories are off" and a Sign in button instead of Upgrade, and the home screen says that memories are off for guests.
+5. The greeting uses the profile name, or the account's name when no name is set.
+6. Guests do not see Memories in the sidebar, the icon strip, the top bar or Settings. The Memories page asks them to sign in.
+7. Signing in as a different account draws the whole app again, so nothing kept in memory for one account is shown to the next.
+
 ## Settings
 
 Every item in the Settings panel is described once, in `src/lib/settings-items.ts`: its label, its kind (a page, a toggle, a link or an action), the items it holds if it is a page, and whether it is available. A page can hold pages of its own. The panel is drawn from that list alone. The main list has one row per page:
 
-1. Profile: Your name, and Email.
+1. Profile: Your name, and Email, the account's email (not shown to guests).
 2. General: Theme, Accent colour, Language, Intelligence level, Auto-correct spelling and Haptic feedback.
-3. Notifications: When a reply is ready, and When a memory changes.
-4. Memory and privacy: Memory, Custom instructions, Manage memories, which opens the Memories page, Incognito mode, and the Storage page inside it. Storage shows how many conversations and memories you have, Export memories and Delete all conversations. The conversation count opens the dialog with every conversation; the memory count, active and archived, opens the Memories page.
-5. Account: the Security and login page (Password, Two-factor authentication and Active sessions), Usage and limits, Credits, the Manage accounts page (Add account), and Sign out, set apart under a line.
+3. Notifications: When a reply is ready, and When a memory changes (not shown to guests).
+4. Memory and privacy (not shown to guests): Memory, Custom instructions, Manage memories, which opens the Memories page, Incognito mode, and the Storage page inside it. Storage shows how many conversations and memories you have, Export memories and Delete all conversations. The conversation count opens the dialog with every conversation; the memory count, active and archived, opens the Memories page.
+5. Account: the Security and login page (Password, Two-factor authentication, and Active sessions, which signs out on every device), Usage and limits, Credits, the Manage accounts page (Add account), and, set apart under a line, Sign out, or Sign in for a guest. Guests do not see Security and login.
 6. Help and legal: Getting started, which opens the docs in a new tab; Contact, which opens your mail app with ajerofranklin_dev@proton.me; Discord, Privacy policy, and Terms and conditions.
 
 From 768 px up the rows of the main list are short single lines. Below 768 px, where the panel covers the whole screen, the rows are taller. On a page, descriptions are shown in full.
 
-Your name, Theme, Auto-correct spelling, Manage memories, the Storage counts, Export memories, Getting started and Contact work now. Every other item is dimmed with a "Soon" tag and cannot be changed. It can still be reached with the keyboard, and screen readers hear that it is coming soon and not available yet. A page opens only when something on it works; a page whose items are all "Soon", such as Notifications and Account for now, shows the tag on its row and does not open.
+Your name, Email, Theme, Auto-correct spelling, Manage memories, the Storage counts, Export memories, Active sessions, Sign out, Sign in, Getting started and Contact work now. Every other item is dimmed with a "Soon" tag and cannot be changed. It can still be reached with the keyboard, and screen readers hear that it is coming soon and not available yet. A page opens only when something on it works; a page whose items are all "Soon", such as Notifications for now, shows the tag on its row and does not open.
 
 A row with ">" opens its page inside the panel. The page slides in, with a back button and its title at the top; with reduced motion it appears without sliding. A page inside a page opens the same way. Back, or Escape, goes up one page with focus on the row that opened the page, and Escape on the main list closes the panel. On phones, Tab stays inside the panel.
 
@@ -61,16 +73,17 @@ Auto-correct spelling turns the browser's spelling check and auto-correct on or 
 1. Build what the item does. A page needs only its items. A link needs an `href`. A toggle or an action needs a control in `src/components/settings-controls.tsx`, added to `SETTINGS_CONTROLS` under the item's id.
 2. Set the item's `available` to true in `src/lib/settings-items.ts`. A page becomes available by itself once one of its items is.
 3. Add the id to the list of available items in `src/lib/settings-items.test.ts`.
+4. To show an item only to signed-in accounts or only to guests, set its `audience` to `"account"` or `"guest"`. The panel shows each level through `itemsFor`.
 
 Nothing else in the panel changes.
 
 ### Your name
 
-"Your name" in Settings is saved with `PATCH /profile` when you press Enter, when the field loses focus, or when Settings closes with a change still in it, and a short "Saved" note is read out to screen readers. Line breaks, tabs and other control characters are removed and repeated spaces are collapsed, by the backend, before the name is saved and again before it goes into the reply instruction; what is left must be 1 to 60 characters. The page reads it with `GET /profile` once on load. Until a name is set, the backend has only its placeholder for the local user and the page treats that as no name. When a name is set, the backend adds one short line with it to the instruction sent with each reply; it is never stored as a message.
+"Your name" in Settings is saved with `PATCH /profile` when you press Enter, when the field loses focus, or when Settings closes with a change still in it, and a short "Saved" note is read out to screen readers. Line breaks, tabs and other control characters are removed and repeated spaces are collapsed, by the backend, before the name is saved and again before it goes into the reply instruction; what is left must be 1 to 60 characters. The page reads it with `GET /profile` once on load, with the email and whether the user is a guest. Until a name is set, the backend sends `null` and the page treats that as no name. When a name is set, the backend adds one short line with it to the instruction sent with each reply; it is never stored as a message.
 
 ## Chat
 
-1. An empty draft is the home screen: the logo tile, a greeting, "What should I remember today?", the message box, and four cards with a "Learn more" link each: Memories you control, Every-reply preferences, Drafts ready to copy and Export your memories. The cards are in two columns, and one on phones.
+1. An empty draft is the home screen: the logo tile, a greeting, "What should I remember today?", the message box, and four cards with a "Learn more" link each: Memories you control, Every-reply preferences, Drafts ready to copy and Export your memories. For guests each card's link reads "Sign in to use this" and opens the sign-in page, which comes back to home. The cards are in two columns, and one on phones.
 2. The greeting's first line follows the time of day on your computer and is picked once per visit, so it does not change while the page is open: "Good morning, Sam", "Good afternoon, Sam" or "Good evening, Sam" most of the time, otherwise "Welcome back, Sam" or "Where shall we start, Sam?", and only the last two between midnight and 5 in the morning. The sparkle follows it. The second line stays "What should I remember today?". From 768 px up a long name is shortened with an ellipsis, so the heading keeps to two lines.
 3. Without a name the first line is "Welcome back", with a small "Add your name" link under the heading that opens Settings in the sidebar, or the drawer on phones, with the name field focused.
 4. The first line stays hidden, with its space kept, until the profile has arrived, then fades in, so nothing moves when the name appears. If the backend has not answered after about a second and a half, it shows without the name.
@@ -140,37 +153,41 @@ They do nothing while focus is in a text field, so typing is never interrupted; 
 
 ## What is here
 
-1. `src/app/`: the root layout with the theme and sidebar scripts, the chat home page, the Memories page in `memories/`, and the colour variables and global styles in `globals.css`.
+1. `src/app/`: the root layout with the theme and sidebar scripts, the chat home page, the Memories page in `memories/`, the sign-in page in `sign-in/`, and the colour variables and global styles in `globals.css`.
 2. `src/app/icon.svg`, `icon1.tsx` and `apple-icon.tsx`, with `src/lib/icon-image.tsx`: the browser tab icon, the logo on its tile, and the PNG tab and home screen icons drawn from the same mark.
-3. `src/components/app-shell.tsx` and `shell-context.tsx`: the layout with the glow, the sidebar's collapsed and drawer states, where focus goes when they change, and the keyboard shortcuts, and the state the layout shares: the surface behind the chat, the open panel and a prompt picked from Tips.
+3. `src/components/app-shell.tsx` and `shell-context.tsx`: the check that someone is signed in, the layout with the glow, the sidebar's collapsed and drawer states, where focus goes when they change, and the keyboard shortcuts, and the state the layout shares: the surface behind the chat, the open panel and a prompt picked from Tips.
 4. `src/components/sidebar.tsx`, `sidebar-strip.tsx`, `account-row.tsx`, `settings-panel.tsx`, `settings-controls.tsx`, `all-conversations.tsx` and `conversation-item.tsx`: the sidebar with its features and recent conversations, the collapsed icon strip, the account row at the bottom, the Settings panel above the account row with its pages, the rows and controls of the Settings items, the dialog with every conversation, and each conversation with its menu and delete confirmation.
 5. `src/components/conversations-context.tsx`: the conversation list and the open conversation, shared by the sidebar and the chat.
-6. `src/components/site-header.tsx`, `top-bar-panels.tsx`, `menu-button.tsx`, `backend-status.tsx` and `theme-switch.tsx`: the top bar, the Help and profile panels, the small menus, the status dot and the theme choice.
+6. `src/components/site-header.tsx`, `top-bar-panels.tsx`, `menu-button.tsx`, `backend-status.tsx` and `theme-switch.tsx`: the top bar, the Help and account panels, the small menus, the status dot and the theme choice.
 7. `src/components/chat.tsx`, `welcome.tsx`, `thinking-indicator.tsx` and `memories-used.tsx`: the chat with its message box, the home screen with its greeting and cards, the thinking dots and the memories chip with its panel.
-8. `src/components/profile-context.tsx` and `name-field.tsx`: the local profile shared by the greeting, the account button and the profile panel, and "Your name" in Settings.
-9. `src/components/memory-list.tsx` and `memory-card.tsx`: the Memories page with its tabs, search and filters, and each memory card.
-10. `src/components/message-markdown.tsx` and `copy-button.tsx`: replies as Markdown, with draft cards, code blocks and their Copy buttons.
-11. `src/components/every-reply-mark.tsx`, `logo-mark.tsx`, `icons.tsx` and `ui.ts`: the "Every reply" mark, the eRecall logo and its tiles, small inline icons, and shared button and field styles.
-12. `src/components/use-narrow-screen.ts`: tells whether the screen is narrower than 768 px.
-13. `src/lib/api.ts`: the one module that calls the backend. Every request goes through it; components and pages never call `fetch`. It also reads streamed replies: `streamMessage` and `streamReply` post to the streaming endpoints with `fetch` and read the server-sent events with a stream reader, since `EventSource` cannot post. An `AbortController` stops a reply.
-14. `src/lib/conversations.ts` and `history.ts`: titles, date grouping, ordering and search for conversations, how many recent ones fit in the sidebar and how much room the Settings panel takes, and the grouped search in the dialog with every conversation.
-15. `src/lib/memory-filters.ts`: tab counts, search and type filters for memories.
-16. `src/lib/plain-text.ts`: turns Markdown source into plain text for copying a `draft` card.
-17. `src/lib/theme.ts`: reading, saving and applying the theme, the dark default, and the script that runs before paint.
-18. `src/lib/menu-keys.ts`: which item the arrow keys, Home and End move to in menus and the theme choice.
-19. `src/lib/docs.ts`: links to the documentation.
-20. `src/lib/conversation-cache.ts`: the conversations kept in memory, and the check for whether a fresh copy changed anything.
-21. `src/lib/shortcuts.ts`: the keyboard shortcuts, which key presses they answer to, and when they wait because someone is typing.
-22. `src/lib/greeting.ts`: the greeting on the home screen, picked once per visit from the time of day.
-23. `src/lib/settings-items.ts`: every Settings item, its kind, the page it sits in, and whether it is available.
-24. `src/lib/spelling.ts`, with `src/components/use-spelling.ts`: the Auto-correct spelling setting.
-25. `src/lib/export-memories.ts`: downloading the memory export, for the Memories page and Settings.
-26. `src/lib/sidebar-state.ts`: reading, saving and applying the sidebar's collapsed choice, and the script that runs before paint.
-27. `src/lib/plan.ts`: whether the user has upgraded, which is always no for now.
-28. `src/lib/errors.ts` and `config.ts`: error text for failed requests, and `NEXT_PUBLIC_API_URL`.
-29. `src/lib/*.test.ts`: unit tests for the helpers, run with Vitest.
-30. `package.json`, `package-lock.json` and `vitest.config.mts`: dependencies, scripts and the test set-up.
-31. `.nvmrc`: the Node.js major version, 26.
+8. `src/components/profile-context.tsx` and `name-field.tsx`: the profile, email and guest flag shared by the greeting, the account row and button and the account panel, and "Your name" in Settings.
+9. `src/components/sign-in-form.tsx` and `use-auth.ts`: the sign-in page's form, and the hook that gives the sign-in state to components.
+10. `src/components/memories-view.tsx`, `memory-list.tsx` and `memory-card.tsx`: the Memories page, with its note for guests, with its tabs, search and filters, and each memory card.
+11. `src/components/message-markdown.tsx` and `copy-button.tsx`: replies as Markdown, with draft cards, code blocks and their Copy buttons.
+12. `src/components/every-reply-mark.tsx`, `logo-mark.tsx`, `icons.tsx` and `ui.ts`: the "Every reply" mark, the eRecall logo and its tiles, small inline icons, and shared button and field styles.
+13. `src/components/use-narrow-screen.ts`: tells whether the screen is narrower than 768 px.
+14. `src/lib/api.ts`: the one module that calls the backend, apart from starting a guest session in `auth.ts`. Every request goes through it and carries the sign-in token; components and pages never call `fetch`. It also reads streamed replies: `streamMessage` and `streamReply` post to the streaming endpoints with `fetch` and read the server-sent events with a stream reader, since `EventSource` cannot post. An `AbortController` stops a reply.
+15. `src/lib/auth.ts`: signing in with Supabase or the fake provider, guest sessions, the token for requests, sign-in errors in plain words, where to go after signing in, and what a 401 does.
+16. `src/lib/account.ts`: the account row's two lines.
+17. `src/lib/conversations.ts` and `history.ts`: titles, date grouping, ordering and search for conversations, how many recent ones fit in the sidebar and how much room the Settings panel takes, and the grouped search in the dialog with every conversation.
+18. `src/lib/memory-filters.ts`: tab counts, search and type filters for memories.
+19. `src/lib/plain-text.ts`: turns Markdown source into plain text for copying a `draft` card.
+20. `src/lib/theme.ts`: reading, saving and applying the theme, the dark default, and the script that runs before paint.
+21. `src/lib/menu-keys.ts`: which item the arrow keys, Home and End move to in menus and the theme choice.
+22. `src/lib/docs.ts`: links to the documentation.
+23. `src/lib/conversation-cache.ts`: the conversations kept in memory, and the check for whether a fresh copy changed anything.
+24. `src/lib/shortcuts.ts`: the keyboard shortcuts, which key presses they answer to, and when they wait because someone is typing.
+25. `src/lib/greeting.ts`: the greeting on the home screen, picked once per visit from the time of day.
+26. `src/lib/home-cards.ts`: the four home screen cards, and the link under each: "Learn more", or "Sign in to use this" for a guest.
+27. `src/lib/settings-items.ts`: every Settings item, its kind, the page it sits in, and whether it is available.
+28. `src/lib/spelling.ts`, with `src/components/use-spelling.ts`: the Auto-correct spelling setting.
+29. `src/lib/export-memories.ts`: downloading the memory export, for the Memories page and Settings.
+30. `src/lib/sidebar-state.ts`: reading, saving and applying the sidebar's collapsed choice, and the script that runs before paint.
+31. `src/lib/plan.ts`: whether the user has upgraded, which is always no for now.
+32. `src/lib/errors.ts` and `config.ts`: error text for failed requests, `NEXT_PUBLIC_API_URL` and the sign-in settings.
+33. `src/lib/*.test.ts`: unit tests for the helpers, run with Vitest, with `auth-test-helpers.ts`, a browser stand-in for the sign-in tests.
+34. `package.json`, `package-lock.json` and `vitest.config.mts`: dependencies, scripts and the test set-up.
+35. `.nvmrc`: the Node.js major version, 26.
 
 ## Requirements
 
@@ -195,14 +212,20 @@ npm run test
 npm run build
 ```
 
-`npm run test` runs the unit tests for date grouping, conversation search, memory search and filters, plain-text copy, the theme default and the script that applies it, menu keys, documentation links, the conversation cache, the keyboard shortcuts, how many recent conversations fit in the sidebar, with Settings open or closed, the Settings panel's share of the sidebar, the search in the dialog with every conversation, the greeting, the Settings list with its pages inside pages, the spelling setting and the sidebar's collapsed choice. CI runs the same commands on every pull request.
+The build works without the Supabase values and then uses the fake provider.
+
+`npm run test` runs the unit tests for date grouping, conversation search, memory search and filters, plain-text copy, the theme default and the script that applies it, menu keys, documentation links, the conversation cache, the keyboard shortcuts, how many recent conversations fit in the sidebar, with Settings open or closed, the Settings panel's share of the sidebar, the search in the dialog with every conversation, the greeting, the Settings list with its pages inside pages and what guests see, the spelling setting, the sidebar's collapsed choice, the sign-in state with the fake provider and guests, the token on every request, the 401 redirect, and the account row's lines. CI runs the same commands on every pull request.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Base URL of the backend API. |
+| `NEXT_PUBLIC_AUTH_PROVIDER` | `fake` | `fake` or `supabase`. `supabase` is used only when the next two are set. |
+| `NEXT_PUBLIC_SUPABASE_URL` | none | The Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | none | The project's publishable key, which is meant for browsers. Never a secret key. |
+| `NEXT_PUBLIC_AUTH_GOOGLE` | none | `true` shows "Continue with Google". |
 
-`NEXT_PUBLIC_` variables are read when the app is built, so rebuild after changing one. Keep local values in `.env.local`, which git ignores.
+`NEXT_PUBLIC_` variables are read when the app is built, so rebuild after changing one. Keep local values in `.env.local`, which git ignores; `.env.example` lists them all with empty values.
 
 See [Development workflow](../docs/development.md) for setting up both apps together.

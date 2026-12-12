@@ -17,6 +17,7 @@ An Architecture Decision Record (ADR) captures one decision that shapes the proj
 11. [ADR 0011: Evaluate Memory Quality and Trace Without Content](0011-evaluate-memory-quality-and-trace-without-content.md)
 12. [ADR 0012: Send Reply Preferences with Every Reply](0012-send-reply-preferences-with-every-reply.md)
 13. [ADR 0013: Stream Replies with Server-Sent Events](0013-stream-replies-with-server-sent-events.md)
+14. [ADR 0014: Hosted Identity Behind an Auth Interface](0014-hosted-identity-behind-an-auth-interface.md)
 
 ## Writing a new ADR
 

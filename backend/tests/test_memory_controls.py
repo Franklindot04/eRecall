@@ -13,7 +13,7 @@ from app.embeddings import fake_embedding
 from app.main import create_app
 from app.vectors import PgVectorStore
 from app.vectors.pgvector import MemoryEmbedding
-from tests.conftest import CLEAR_TABLES
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES
 
 TEA = "The user likes green tea."
 
@@ -44,7 +44,9 @@ async def recording(test_settings: Settings) -> AsyncIterator[tuple[AsyncClient,
         await connection.execute(text(CLEAR_TABLES))
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             yield client, store
     finally:

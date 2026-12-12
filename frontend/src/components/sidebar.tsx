@@ -18,6 +18,7 @@ import {
 } from "@/components/icons";
 import { LogoTile } from "@/components/logo-mark";
 import { SettingsPanel } from "@/components/settings-panel";
+import { useProfile } from "@/components/profile-context";
 import { useShell } from "@/components/shell-context";
 import {
   type HistorySpace,
@@ -84,6 +85,7 @@ export function Sidebar({
   const { conversations, loaded, loadError, selectedId, sending, select, remove } =
     useConversations();
   const { settingsOpen } = useShell();
+  const { isGuest } = useProfile();
   const router = useRouter();
   const pathname = usePathname();
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -210,10 +212,11 @@ export function Sidebar({
     }
   }
 
+  // Guests have no memories, so they get no link to them.
   const featureLinks = [
     { href: "/", label: "Chat", Icon: ChatIcon, current: pathname === "/" },
     { href: "/memories", label: "Memories", Icon: LibraryIcon, current: pathname === "/memories" },
-  ];
+  ].filter((link) => !isGuest || link.href !== "/memories");
 
   // On phones a drawer over the page; from 768 px up a column flush with the
   // left edge, which the stylesheet swaps for the icon strip while collapsed.

@@ -7,8 +7,9 @@ import { ArrowRightIcon, SparkleIcon } from "@/components/icons";
 import { LogoTile } from "@/components/logo-mark";
 import { useProfile } from "@/components/profile-context";
 import { useShell } from "@/components/shell-context";
-import { docsUrl } from "@/lib/docs";
+import { signInPath } from "@/lib/auth";
 import { type GreetingKind, greetingForVisit, greetingParts } from "@/lib/greeting";
+import { HOME_CARDS, type HomeCard, cardLink } from "@/lib/home-cards";
 
 export const SUGGESTED_PROMPTS: readonly string[] = [
   "Remember that I prefer short, direct answers.",
@@ -17,62 +18,31 @@ export const SUGGESTED_PROMPTS: readonly string[] = [
   "What do you remember about me?",
 ];
 
-type HomeCard = {
-  title: string;
-  text: string;
-  href: string;
-  /** True for a page of the docs, which opens in a new tab. */
-  external?: boolean;
-};
-
-export const HOME_CARDS: readonly HomeCard[] = [
-  {
-    title: "Memories you control",
-    text: "See, edit, archive or delete anything eRecall keeps from your conversations.",
-    href: "/memories",
-  },
-  {
-    title: "Every-reply preferences",
-    text: "Mark a memory, like how short you want answers, to send it with every reply.",
-    href: docsUrl("docs/development.md", "memory-retrieval"),
-    external: true,
-  },
-  {
-    title: "Drafts ready to copy",
-    text: "Ask for an email or a note and get it in a card with its own Copy button.",
-    href: docsUrl("frontend/README.md", "draft-cards-and-copy-buttons"),
-    external: true,
-  },
-  {
-    title: "Export your memories",
-    text: "Download every memory as one JSON file from the Memories page, whenever you like.",
-    href: "/memories",
-  },
-];
-
-function CardLink({ card }: { card: HomeCard }) {
+function CardLinkView({ card }: { card: HomeCard }) {
+  const { isGuest } = useProfile();
+  const link = cardLink(card, isGuest);
   const content = (
     <>
-      Learn more
+      {link.label}
       <span className="sr-only">
         {" "}
-        about {card.title}
-        {card.external ? " (opens in a new tab)" : ""}
+        {isGuest ? "for" : "about"} {card.title}
+        {link.external ? " (opens in a new tab)" : ""}
       </span>
       <ArrowRightIcon size={12} strokeWidth={2.2} />
     </>
   );
   const className =
     "inline-flex items-center gap-[5px] rounded text-[12.5px] leading-4 text-fg hover:text-accent-text touch:min-h-11";
-  if (card.external) {
+  if (link.external) {
     return (
-      <a href={card.href} target="_blank" rel="noopener noreferrer" className={className}>
+      <a href={link.href} target="_blank" rel="noopener noreferrer" className={className}>
         {content}
       </a>
     );
   }
   return (
-    <Link href={card.href} className={className}>
+    <Link href={link.href} className={className}>
       {content}
     </Link>
   );
@@ -95,10 +65,10 @@ function useVisitGreeting(): GreetingKind | null {
  * once the profile has arrived; until then its line is kept, so nothing moves.
  */
 function Greeting() {
-  const { name, settled } = useProfile();
+  const { greetingName, settled } = useProfile();
   const kind = useVisitGreeting();
   const shown = settled && kind !== null;
-  const parts = greetingParts(kind ?? "welcome", shown ? name : null);
+  const parts = greetingParts(kind ?? "welcome", shown ? greetingName : null);
   return (
     <span className="home-heading-line greeting" data-shown={shown ? "" : undefined}>
       {parts.before}
@@ -116,10 +86,29 @@ function Greeting() {
   );
 }
 
-/** "Add your name", shown under the heading while no name is set. Its line is always kept. */
+/**
+ * Under the heading: for a guest, a note that memories are off with a link to
+ * sign in; otherwise "Add your name" while no name is set. Its line is always kept.
+ */
 function AddName() {
-  const { name, settled } = useProfile();
+  const { name, settled, isGuest } = useProfile();
   const { openSettingsInSidebar } = useShell();
+  if (isGuest) {
+    return (
+      <p
+        data-guest-note
+        className="mt-1.5 flex min-h-6 flex-wrap items-center justify-center gap-x-1.5 text-center text-[13px] leading-5 text-fg-faint tiny:mt-0"
+      >
+        <span>You are chatting as a guest, so memories are off.</span>
+        <Link
+          href={signInPath("/")}
+          className="rounded text-fg underline decoration-line underline-offset-4 hover:text-accent-text touch:inline-flex touch:min-h-11 touch:items-center"
+        >
+          Sign in to keep them
+        </Link>
+      </p>
+    );
+  }
   return (
     <div className="mt-1.5 flex h-6 items-center tiny:mt-0">
       {settled && name === null && (
@@ -168,7 +157,7 @@ export function Welcome({ composer }: { composer: ReactNode }) {
               </div>
               <div className="mx-[14px] mt-auto h-px shrink-0 bg-line" aria-hidden="true" />
               <div className="px-7 pt-3 pb-[14px]">
-                <CardLink card={card} />
+                <CardLinkView card={card} />
               </div>
             </li>
           ))}

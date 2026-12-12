@@ -16,7 +16,7 @@ from app.main import create_app
 from app.memory import MEMORY_INSTRUCTION, retrieve_memories
 from app.providers import ChatMessage, ChatReply
 from app.vectors import VectorStore
-from tests.conftest import CLEAR_TABLES
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES
 from tests.helpers import add_memories, local_user_id
 
 TEA = "The user likes green tea."
@@ -106,7 +106,9 @@ async def test_failing_embedder_keeps_the_memory_without_a_vector(
     application = create_app(test_settings, embedder=embedder)
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             conversation_id = await _new_conversation(client)
             with caplog.at_level(logging.WARNING):
@@ -175,7 +177,7 @@ async def test_earlier_memory_is_sent_as_a_system_message(
 ) -> None:
     application, provider = scripted
     async with AsyncClient(
-        transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+        transport=ASGITransport(app=application), base_url="http://127.0.0.1", headers=AUTH_HEADERS
     ) as client:
         first = await _new_conversation(client)
         first_exchange = await _send(client, first, "Remember that I like green tea")
@@ -206,7 +208,7 @@ async def test_archived_memories_are_not_retrieved(
 ) -> None:
     application, provider = scripted
     async with AsyncClient(
-        transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+        transport=ASGITransport(app=application), base_url="http://127.0.0.1", headers=AUTH_HEADERS
     ) as client:
         await _send(client, await _new_conversation(client), "Remember that I like green tea")
         async with application.state.engine.begin() as connection:
@@ -264,7 +266,7 @@ async def test_retrieval_failure_only_empties_memories_used(
     working = create_app(retrieval_settings, provider=ScriptedProvider())
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=working), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=working), base_url="http://127.0.0.1", headers=AUTH_HEADERS
         ) as client:
             await _send(client, await _new_conversation(client), "Remember that I like green tea")
             expected = await _send(client, await _new_conversation(client), "What drink do I like?")
@@ -281,7 +283,9 @@ async def test_retrieval_failure_only_empties_memories_used(
             )
         try:
             async with AsyncClient(
-                transport=ASGITransport(app=failing), base_url="http://127.0.0.1"
+                transport=ASGITransport(app=failing),
+                base_url="http://127.0.0.1",
+                headers=AUTH_HEADERS,
             ) as client:
                 with caplog.at_level(logging.WARNING, logger="app.memory.retrieval"):
                     actual = await _send(

@@ -26,7 +26,7 @@ from app.memory.reconcile import MAX_SOURCE_MESSAGE_LENGTH
 from app.providers import ChatMessage, ChatReply, FakeChatProvider, ProviderError
 from app.vectors import VectorStore
 from app.vectors.pgvector import MemoryEmbedding
-from tests.conftest import CLEAR_TABLES
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES
 from tests.helpers import local_user_id
 
 CANDIDATE = MemoryCandidate("preference", "The user likes black tea.", 0.8)
@@ -215,7 +215,9 @@ async def _app_with(
         await connection.execute(text(CLEAR_TABLES))
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             yield application, client
     finally:

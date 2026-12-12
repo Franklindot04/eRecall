@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { MemoryList } from "@/components/memory-list";
+import { MemoriesView } from "@/components/memories-view";
 
 export const metadata: Metadata = {
   title: "Memories - eRecall",
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function MemoriesPage() {
   return (
     <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto">
-      <MemoryList />
+      <MemoriesView />
     </div>
   );
 }

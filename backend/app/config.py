@@ -74,6 +74,22 @@ class Settings(BaseSettings):
     # Base URL of an OTLP HTTP receiver. /v1/traces and /v1/metrics are added to it.
     otel_endpoint: str = "http://127.0.0.1:4318"
 
+    # How requests are signed in. "fake" accepts made-up tokens and is for tests and
+    # local work only. "supabase" checks Supabase access tokens against the issuer's keys.
+    auth_provider: Literal["fake", "supabase"] = "fake"
+    # The token issuer, for Supabase https://<project>.supabase.co/auth/v1. Its public
+    # keys are read from {issuer}/.well-known/jwks.json.
+    auth_issuer: str | None = None
+    auth_audience: str = "authenticated"
+    # Messages a guest can send in any 24 hours.
+    guest_daily_messages: Annotated[int, Field(ge=0)] = 20
+    # Guests and their conversations are removed this many hours after they start,
+    # by the remove_expired_guests command. Their tokens stop working at the same time.
+    guest_retention_hours: Annotated[int, Field(ge=1)] = 24
+    # When true, the first signed-in account takes over the local user and its data,
+    # once, while the local user has no account.
+    claim_local_data: bool = False
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def split_origins(cls, value: object) -> object:
@@ -81,6 +97,12 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("auth_issuer")
+    @classmethod
+    def strip_issuer(cls, value: str | None) -> str | None:
+        """Drop a trailing slash, so the issuer matches the token's iss claim."""
+        return value.rstrip("/") if value else value
 
     @field_validator("database_url", "test_database_url")
     @classmethod

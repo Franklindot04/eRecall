@@ -37,7 +37,7 @@ function Tip({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * The collapsed sidebar, from 768 px up: a 64 px strip with the logo, a button
- * that opens the sidebar again, New chat, search, Memories, and the avatar at
+ * that opens the sidebar again, New chat, search, Memories (not for guests), and the avatar at
  * the bottom, which opens the sidebar with Settings open. Every button has a
  * label for screen readers and a tooltip. The stylesheet shows the strip only
  * while <html> has data-sidebar="collapsed", so it is right on the first frame.
@@ -50,7 +50,7 @@ export function SidebarStrip({
   onSearch,
   onOpenSettings,
 }: SidebarStripProps) {
-  const { initials } = useProfile();
+  const { initials, isGuest } = useProfile();
   return (
     <nav
       aria-label="Sidebar"
@@ -100,13 +100,16 @@ export function SidebarStrip({
             </button>
           </Tip>
         </li>
-        <li>
-          <Tip label="Memories">
-            <Link href="/memories" aria-label="Memories" className={stripButton}>
-              <LibraryIcon size={17} />
-            </Link>
-          </Tip>
-        </li>
+        {/* Guests have no memories, so they get no link to them. */}
+        {!isGuest && (
+          <li>
+            <Tip label="Memories">
+              <Link href="/memories" aria-label="Memories" className={stripButton}>
+                <LibraryIcon size={17} />
+              </Link>
+            </Tip>
+          </li>
+        )}
       </ul>
       <div className="mt-auto">
         <Tip label="Settings and account">

@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -56,12 +57,23 @@ class User(Base):
     """A person who owns conversations."""
 
     __tablename__ = "users"
+    __table_args__ = (
+        Index("ix_users_guest_created_at", "created_at", postgresql_where=text("is_guest")),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     display_name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, server_default=func.now()
     )
+    # The auth provider's id for the account. Null for guests and for the local
+    # user until an account takes it over.
+    auth_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
+    email: Mapped[str | None] = mapped_column(String(320))
+    is_guest: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # SHA-256 of a guest's token, in hex. The token itself is never stored.
+    guest_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     conversations: Mapped[list[Conversation]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True

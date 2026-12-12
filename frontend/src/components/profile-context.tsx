@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 
+import { useAuth } from "@/components/use-auth";
 import { type Profile, getProfile, updateProfile } from "@/lib/api";
 
 /** How long the greeting waits for the profile before it shows without the name. */
@@ -19,6 +20,13 @@ type ProfileState = {
   /** The display name, or null while no name is set or the profile is unknown. */
   name: string | null;
   initials: string | null;
+  /** The name the account came with, such as the GitHub name. Null for guests. */
+  accountName: string | null;
+  /** The name to greet with: the profile name, else the account's name. */
+  greetingName: string | null;
+  /** The account's email. Null for guests. */
+  email: string | null;
+  isGuest: boolean;
   /**
    * False until the profile has arrived, failed, or taken too long. The
    * greeting stays hidden, with its space kept, until then.
@@ -31,6 +39,7 @@ type ProfileState = {
 const ProfileContext = createContext<ProfileState | null>(null);
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
+  const auth = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [settled, setSettled] = useState(false);
 
@@ -65,15 +74,21 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     return saved;
   }, []);
 
-  const value = useMemo(
-    () => ({
-      name: profile?.display_name ?? null,
+  const user = auth.status === "user" ? auth : null;
+  const value = useMemo(() => {
+    const name = profile?.display_name ?? null;
+    const accountName = user?.displayName ?? null;
+    return {
+      name,
       initials: profile?.initials ?? null,
+      accountName,
+      greetingName: name ?? accountName,
+      email: user?.email ?? profile?.email ?? null,
+      isGuest: auth.status === "guest" || profile?.is_guest === true,
       settled,
       saveName,
-    }),
-    [profile, settled, saveName],
-  );
+    };
+  }, [profile, settled, saveName, user, auth.status]);
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }

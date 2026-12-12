@@ -21,11 +21,12 @@ eRecall runs as three local pieces, all on 127.0.0.1:
 
 ### 1. Create the .env files
 
-Two files hold local settings and secrets. Both are ignored by git.
+Three files hold local settings and secrets. All are ignored by git.
 
 ```bash
 cp .env.example .env
 cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
 ```
 
 1. In `.env`, set `ERECALL_DB_PASSWORD` to a password of your choice. Docker Compose reads it when it creates the database.
@@ -36,7 +37,7 @@ ERECALL_DATABASE_URL=postgresql+asyncpg://erecall:<password>@127.0.0.1:5432/erec
 ERECALL_TEST_DATABASE_URL=postgresql+asyncpg://erecall:<password>@127.0.0.1:5432/erecall_test
 ```
 
-Leave a value empty to use its default. Environment variables take priority over `backend/.env`.
+Leave a value empty to use its default. Environment variables take priority over `backend/.env`. With every sign-in value left empty, both apps use the fake sign-in provider, which is enough for local work; see [Accounts and guests](#accounts-and-guests) to use a Supabase project.
 
 ### 2. Start the database
 
@@ -57,7 +58,7 @@ uv sync
 uv run alembic upgrade head
 ```
 
-The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user". Until there is sign-in, every conversation belongs to this user. The second migration creates the `memories` table. The third creates the `vector` extension and the `memory_embeddings` table. The fourth adds `memories.edited`, which is true once you change a memory's text or type. The fifth adds `memories.applies_to_every_reply`, false by default, for memories sent with every reply. The sixth adds `messages.stopped`, false by default, set on a streamed reply that was stopped before it was finished.
+The first migration creates the `users`, `conversations` and `messages` tables and adds one user named "Local user", the local user, who owned every conversation before there were accounts. The second migration creates the `memories` table. The third creates the `vector` extension and the `memory_embeddings` table. The fourth adds `memories.edited`, which is true once you change a memory's text or type. The fifth adds `memories.applies_to_every_reply`, false by default, for memories sent with every reply. The sixth adds `messages.stopped`, false by default, set on a streamed reply that was stopped before it was finished. The seventh adds `auth_subject`, `email`, `is_guest`, `guest_token_hash` and `last_seen_at` to `users`, for accounts and guests; existing rows keep their values.
 
 If you already had memories before the third migration, give them vectors once:
 
@@ -83,7 +84,45 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The app fills the window, with the sidebar flush on the left. The sidebar has a "New chat" button, Chat and Memories, the most recent conversations, as many as fit in about half of its height, at least 5 and at most 8, a "View more" button, and the account row at the bottom with your name or "Add your name", "Local mode" and an "Upgrade" pill marked Soon. From 768 px up the collapse button turns the sidebar into a 64 px icon strip; the choice is kept in browser storage. "View more" and the search button open a dialog with every conversation, grouped as Today, Yesterday, Previous 7 days and Older by their last message, with a search box for titles; below 768 px it is a full-screen sheet. "New chat" and Home in the top bar open a draft, the home screen, that is kept only in the page; it is saved, and added to the list, when its first message is sent. Press Enter to send and Shift+Enter for a new line. Replies are streamed: they grow on the page as they are written, and a Stop button keeps what was written so far. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a "Used N memories" chip under it opens a panel that lists them. If a reply fails, a Retry button asks again. When the backend kept your message, Retry asks only for the reply, with `POST /conversations/{id}/reply/stream`, so the message is stored once; when the backend could not be reached, Retry sends the message. Each conversation's menu has Delete; it asks for confirmation in place and deletes the memories from that conversation too. Deleting the open conversation returns to a draft. A link to `/?conversation=<id>` opens that conversation. A dot in the top bar is green when the backend answers and red when it does not. The top bar has Home, Memories and Help. The home screen greets you by the time of day on your computer, with your name once you set it under "Your name" in Settings; until then it says "Welcome back" and offers an "Add your name" link. The name is kept on the local user with `GET /profile` and `PATCH /profile`, and the account button shows its initials. Settings, a list of pages drawn from `frontend/src/lib/settings-items.ts` where items not built yet show "Soon" and pages can hold pages, opens from the account row, directly above it, and takes at most a quarter of the sidebar's height; while it is open the Features links step aside and the recent list may show more rows, with a gap of at least 16 px above the panel. Escape, the account row or a click outside closes it. Below 768 px it covers the whole screen. The avatar on the strip, and the account button's menu while the sidebar is collapsed and on phones, open the sidebar with Settings already open. Drafts the reply was asked to write, such as an email or a README, appear as cards with a Copy button, and code blocks show their language and a Copy button. See [frontend/README.md](../frontend/README.md) for the layout, themes and Settings, including how to switch a Settings item on, and [Draft blocks and copy buttons](#draft-blocks-and-copy-buttons).
+Open http://127.0.0.1:3000. With nobody signed in, it opens the sign-in page; with the fake provider, sign in with any made-up email, such as sam@example.com, and a password of at least 8 characters, or continue as a guest. The app fills the window, with the sidebar flush on the left. The sidebar has a "New chat" button, Chat and Memories, the most recent conversations, as many as fit in about half of its height, at least 5 and at most 8, a "View more" button, and the account row at the bottom with your name or your email, the email under it and an "Upgrade" pill marked Soon; a guest sees "Guest" and a Sign in button. From 768 px up the collapse button turns the sidebar into a 64 px icon strip; the choice is kept in browser storage. "View more" and the search button open a dialog with every conversation, grouped as Today, Yesterday, Previous 7 days and Older by their last message, with a search box for titles; below 768 px it is a full-screen sheet. "New chat" and Home in the top bar open a draft, the home screen, that is kept only in the page; it is saved, and added to the list, when its first message is sent. Press Enter to send and Shift+Enter for a new line. Replies are streamed: they grow on the page as they are written, and a Stop button keeps what was written so far. Replies are shown as Markdown, with headings, lists, code, tables and links; your own messages are shown as plain text. When a reply used stored memories, a "Used N memories" chip under it opens a panel that lists them. If a reply fails, a Retry button asks again. When the backend kept your message, Retry asks only for the reply, with `POST /conversations/{id}/reply/stream`, so the message is stored once; when the backend could not be reached, Retry sends the message. Each conversation's menu has Delete; it asks for confirmation in place and deletes the memories from that conversation too. Deleting the open conversation returns to a draft. A link to `/?conversation=<id>` opens that conversation. A dot in the top bar is green when the backend answers and red when it does not. The top bar has Home, Memories and Help. The home screen greets you by the time of day on your computer, with your name once you set it under "Your name" in Settings; until then it says "Welcome back" and offers an "Add your name" link. The name is kept on your user with `GET /profile` and `PATCH /profile`, and the account button shows its initials. Settings, a list of pages drawn from `frontend/src/lib/settings-items.ts` where items not built yet show "Soon" and pages can hold pages, opens from the account row, directly above it, and takes at most a quarter of the sidebar's height; while it is open the Features links step aside and the recent list may show more rows, with a gap of at least 16 px above the panel. Escape, the account row or a click outside closes it. Below 768 px it covers the whole screen. The avatar on the strip, and the account button's menu while the sidebar is collapsed and on phones, open the sidebar with Settings already open. Drafts the reply was asked to write, such as an email or a README, appear as cards with a Copy button, and code blocks show their language and a Copy button. See [frontend/README.md](../frontend/README.md) for the layout, themes and Settings, including how to switch a Settings item on, and [Draft blocks and copy buttons](#draft-blocks-and-copy-buttons).
+
+### Accounts and guests
+
+Every route but `/health` and `POST /auth/guest` needs a token, and each user sees only their own conversations and memories. Guests can chat without memories, up to `ERECALL_GUEST_DAILY_MESSAGES` messages in any 24 hours, and are removed after `ERECALL_GUEST_RETENTION_HOURS`. See [backend/README.md](../backend/README.md#accounts-and-guests), [frontend/README.md](../frontend/README.md#signing-in) and [ADR 0014](adr/0014-hosted-identity-behind-an-auth-interface.md).
+
+The fake provider is the default on both sides and needs nothing set. It accepts any made-up email and must never be used anywhere but your own computer.
+
+#### Setting up a Supabase project for local work
+
+1. Create a project at supabase.com. Note its project URL, `https://<project>.supabase.co`.
+2. Signing keys: in Project Settings, JWT Keys, make sure the project signs access tokens with an asymmetric key (ECC P-256 or RSA). The backend accepts only ES256, RS256 and EdDSA and reads the public keys from `https://<project>.supabase.co/auth/v1/.well-known/jwks.json`. A project still on the legacy shared secret must move to signing keys first. No secret is needed anywhere.
+3. URL configuration: in Authentication, URL Configuration, set the Site URL to `http://127.0.0.1:3000` and add `http://127.0.0.1:3000/**` to the redirect URLs, so email links and GitHub or Google sign-in come back to the sign-in page, which then returns to the page you came from.
+4. Email provider: in Authentication, Sign In / Providers, turn on Email. Keep "Confirm email" on: until the link is opened, sign-in shows "Confirm your email first". "Email me a link" uses the same provider.
+5. GitHub provider: create an OAuth app in your GitHub developer settings with the callback URL that Supabase shows on the GitHub provider page (`https://<project>.supabase.co/auth/v1/callback`), then paste its client id and client secret into that page in Supabase and turn it on. The client secret stays in Supabase.
+6. Google, optional: set it up the same way in Supabase, then set `NEXT_PUBLIC_AUTH_GOOGLE=true`.
+7. Which values go where:
+
+| Value | File | Variable |
+| --- | --- | --- |
+| `supabase` | `backend/.env` | `ERECALL_AUTH_PROVIDER` |
+| `https://<project>.supabase.co/auth/v1` | `backend/.env` | `ERECALL_AUTH_ISSUER` |
+| `authenticated` (or leave empty) | `backend/.env` | `ERECALL_AUTH_AUDIENCE` |
+| `supabase` | `frontend/.env.local` | `NEXT_PUBLIC_AUTH_PROVIDER` |
+| `https://<project>.supabase.co` | `frontend/.env.local` | `NEXT_PUBLIC_SUPABASE_URL` |
+| The publishable key, from Project Settings, API Keys | `frontend/.env.local` | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+
+Never put a secret key or the service role key in either file: the frontend values are sent to every browser, and the backend needs none. Rebuild the frontend after changing a `NEXT_PUBLIC_` value. To keep the data you made before accounts, set `ERECALL_CLAIM_LOCAL_DATA=true` before your first sign-in: the first account with a confirmed email takes over the local user, once. Then set it back to `false`.
+
+#### Removing expired guests
+
+From `backend/`, run this on a schedule, for example every hour:
+
+```bash
+uv run python -m app.maintenance.remove_expired_guests --dry-run
+uv run python -m app.maintenance.remove_expired_guests
+```
+
+It removes guests started more than `ERECALL_GUEST_RETENTION_HOURS` ago, with their conversations, and prints the count.
 
 ### Choosing a provider
 
@@ -197,17 +236,16 @@ It prints counts only. It is also how memories move to another vector store late
 
 ### Removing empty conversations
 
-Before drafts, every click on "New conversation" saved an empty conversation. To clear those out of your local database, from `backend/`:
+Before drafts, every click on "New conversation" saved an empty conversation. To clear those out, from `backend/`:
 
 ```bash
 uv run python -m app.maintenance.remove_empty_conversations --dry-run
 uv run python -m app.maintenance.remove_empty_conversations
 ```
 
-1. `--dry-run` prints how many of the local user's conversations have no messages and deletes nothing.
+1. `--dry-run` prints how many conversations have no messages, for every user, and deletes nothing.
 2. Without it, those conversations are deleted and the count is printed. Conversations with messages are kept.
-
-It is for local use only.
+3. `--user-id <user id>` limits either one to one user.
 
 ### Evaluating memory quality
 
@@ -297,12 +335,22 @@ Root `.env`, read by Docker Compose:
 | `ERECALL_EVENT_MEMORY_DAYS` | `90` | Days without a change after which the archive command archives an event memory. |
 | `ERECALL_OTEL_ENABLED` | `false` | Set to `true` to send traces and metrics with OpenTelemetry. When false, nothing is set up or sent. |
 | `ERECALL_OTEL_ENDPOINT` | `http://127.0.0.1:4318` | Base URL of the OTLP HTTP receiver. |
+| `ERECALL_AUTH_PROVIDER` | `fake` | `fake` (local work and tests only) or `supabase`. |
+| `ERECALL_AUTH_ISSUER` | none | Token issuer, `https://<project>.supabase.co/auth/v1`. Required for `supabase`. |
+| `ERECALL_AUTH_AUDIENCE` | `authenticated` | Expected audience of access tokens. |
+| `ERECALL_GUEST_DAILY_MESSAGES` | `20` | Messages a guest can send in any 24 hours. |
+| `ERECALL_GUEST_RETENTION_HOURS` | `24` | Hours after which a guest's token stops working and the guest can be removed. |
+| `ERECALL_CLAIM_LOCAL_DATA` | `false` | `true` lets the first signed-in account take over the local user's data, once. |
 
 Frontend, in `frontend/.env.local`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Base URL of the backend API. Read at build time. |
+| `NEXT_PUBLIC_AUTH_PROVIDER` | `fake` | `fake` or `supabase`. Without the next two values the app uses `fake`. |
+| `NEXT_PUBLIC_SUPABASE_URL` | none | The Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | none | The project's publishable key. |
+| `NEXT_PUBLIC_AUTH_GOOGLE` | none | `true` shows "Continue with Google". |
 
 If you change the frontend port or address, add the new origin to `ERECALL_CORS_ORIGINS`.
 
@@ -323,7 +371,7 @@ ERECALL_LLM_PROVIDER=fake uv run python -m app.evals.run --suite all
 
 1. ruff lints and formats the code, with a line length of 100.
 2. mypy checks `app/` in strict mode.
-3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation, message, memory and memory vector tables around each test. The tests use the fake or scripted providers only.
+3. pytest runs the tests in `backend/tests/`. It runs the migrations on the test database once, then clears the conversation, message, memory and memory vector tables around each test and removes any user but the local one. The tests use the fake or scripted providers and the fake auth provider only; the Supabase checks use a key made in the test.
 4. The evaluation command runs the three suites with the fake providers and fails when a score misses its limit. See [Evaluating memory quality](#evaluating-memory-quality).
 
 Frontend, from `frontend/`:
@@ -338,8 +386,8 @@ npm run build
 
 1. ESLint lints the code with the Next.js rules.
 2. `tsc --noEmit` checks the types.
-3. Vitest runs the unit tests in `src/lib/*.test.ts`: date grouping, conversation search, memory search and filters, plain-text copy, the theme, menu keys, documentation links, the conversation cache, the keyboard shortcuts, how many recent conversations fit in the sidebar, with Settings open or closed, the search in the dialog with every conversation, the greeting, the Settings list and the spelling setting.
-4. `next build` confirms the app builds.
+3. Vitest runs the unit tests in `src/lib/*.test.ts`: date grouping, conversation search, memory search and filters, plain-text copy, the theme, menu keys, documentation links, the conversation cache, the keyboard shortcuts, how many recent conversations fit in the sidebar, with Settings open or closed, the search in the dialog with every conversation, the greeting, the Settings list and what guests see, the spelling setting, the sign-in state, the token on requests, the 401 redirect and the account row.
+4. `next build` confirms the app builds. It works without the Supabase values, with the fake provider.
 
 Markdown checks arrive once there are enough docs to need them.
 

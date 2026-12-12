@@ -7,10 +7,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth import AuthProvider, build_auth_provider
 from app.config import Settings, get_settings
 from app.conversations import router as conversations_router
 from app.db.session import create_engine, create_session_factory
 from app.embeddings import EmbeddingProvider, build_embedding_provider
+from app.guests import router as guests_router
 from app.memories import router as memories_router
 from app.memory import (
     MemoryExtractor,
@@ -38,17 +40,19 @@ def create_app(
     embedder: EmbeddingProvider | None = None,
     vector_store: VectorStore | None = None,
     memory_reconciler: MemoryReconciler | None = None,
+    auth_provider: AuthProvider | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
     Stops with a clear message when a required setting is missing or wrong.
-    Without a memory_extractor, embedder, vector_store or memory_reconciler,
-    each is chosen from the settings. The chat and embedding providers are
+    Without a memory_extractor, embedder, vector_store, memory_reconciler or
+    auth_provider, each is chosen from the settings. The chat and embedding providers are
     wrapped so each call gets a span and failures are counted. Logs are JSON
     lines. With ERECALL_OTEL_ENABLED, traces and metrics are sent to
     ERECALL_OTEL_ENDPOINT.
     """
     settings = settings or get_settings()
+    auth_provider = auth_provider or build_auth_provider(settings)
     setup_logging()
     telemetry = setup_telemetry(settings)
     engine = create_engine(settings.require_database_url())
@@ -66,6 +70,7 @@ def create_app(
 
     application = FastAPI(title="eRecall API", lifespan=lifespan)
     application.state.settings = settings
+    application.state.auth_provider = auth_provider
     application.state.engine = engine
     application.state.session_factory = create_session_factory(engine)
     # Tasks writing streamed replies. Each removes itself when it ends.
@@ -88,7 +93,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Authorization", "Content-Type"],
         expose_headers=["Content-Disposition"],
     )
 
@@ -101,6 +106,7 @@ def create_app(
         """Report that the service is running."""
         return {"status": "ok"}
 
+    application.include_router(guests_router)
     application.include_router(conversations_router)
     application.include_router(memories_router)
     application.include_router(profile_router)
