@@ -45,7 +45,7 @@ Every page but `/sign-in` needs someone signed in, as an account or a guest. Wit
 2. `src/lib/api.ts` adds `Authorization: Bearer <token>`, or `Authorization: Guest <token>`, to every request, streamed replies included. A 401 drops the session and opens the sign-in page, remembering the page.
 3. The sign-in page has the logo and a short line, "Continue with GitHub", "Continue with Google" when `NEXT_PUBLIC_AUTH_GOOGLE=true`, email and password with Sign in and Create account, "Email me a link", and "Continue as guest". Errors are shown in plain words, including "Confirm your email first" when Supabase refuses an unconfirmed email, and errors the sign-in service puts in the address after a redirect. On phones it is one column; from 768 px up the logo and line sit to the left of the form. It follows the theme.
 4. The account row shows the profile name, or the account's name (such as the GitHub name), or the email, with the email under it, and Upgrade. A guest sees "Guest", "Memories are off" and a Sign in button instead of Upgrade, and the home screen says that memories are off for guests.
-5. The greeting uses the profile name, or the account's name when no name is set.
+5. The greeting uses the first word of the profile name, or of the account's name when no name is set. The account row and the profile panel show the full name.
 6. Guests do not see Memories in the sidebar, the icon strip, the top bar or Settings. The Memories page asks them to sign in.
 7. Signing in as a different account draws the whole app again, so nothing kept in memory for one account is shown to the next.
 
@@ -84,8 +84,8 @@ Nothing else in the panel changes.
 ## Chat
 
 1. An empty draft is the home screen: the logo tile, a greeting, "What should I remember today?", the message box, and four cards with a "Learn more" link each: Memories you control, Every-reply preferences, Drafts ready to copy and Export your memories. For guests each card's link reads "Sign in to use this" and opens the sign-in page, which comes back to home. The cards are in two columns, and one on phones.
-2. The greeting's first line follows the time of day on your computer and is picked once per visit, so it does not change while the page is open: "Good morning, Sam", "Good afternoon, Sam" or "Good evening, Sam" most of the time, otherwise "Welcome back, Sam" or "Where shall we start, Sam?", and only the last two between midnight and 5 in the morning. The sparkle follows it. The second line stays "What should I remember today?". From 768 px up a long name is shortened with an ellipsis, so the heading keeps to two lines.
-3. Without a name the first line is "Welcome back", with a small "Add your name" link under the heading that opens Settings in the sidebar, or the drawer on phones, with the name field focused.
+2. The greeting's first line follows the time of day on your computer and is picked once per visit, so it does not change while the page is open: "Good morning, Sam", "Good afternoon, Sam" or "Good evening, Sam" most of the time, otherwise "Welcome back, Sam" or "Where shall we start, Sam?", and only the last two between midnight and 5 in the morning. Only the first word of the name is used, so "Sam Example" is greeted as "Sam": spaces are trimmed, letters with accents are kept, and a first word longer than 24 characters is cut to 23 with an ellipsis. The sparkle follows it. The second line stays "What should I remember today?". From 768 px up a long name is shortened with an ellipsis, so the heading keeps to two lines.
+3. Without a name the first line is "Welcome back". When there is no profile name and no account name either, a small "Add your name" link shows under the heading. It opens Settings in the sidebar, or the drawer on phones, with the name field focused. Guests see their own note there instead.
 4. The first line stays hidden, with its space kept, until the profile has arrived, then fades in, so nothing moves when the name appears. If the backend has not answered after about a second and a half, it shows without the name.
 5. Your messages are on the right in a warm bubble. Replies are on the left, without a bubble, next to the small logo tile, at a comfortable reading width.
 6. Replies are streamed. Until the first piece arrives, three dots show that eRecall is thinking; they hold still when the system asks for reduced motion. Then the reply grows in place, with Markdown, draft cards and code blocks drawn as it arrives; a draft or code block that is not closed yet shows as far as it is written.
@@ -177,7 +177,7 @@ They do nothing while focus is in a text field, so typing is never interrupted; 
 22. `src/lib/docs.ts`: links to the documentation.
 23. `src/lib/conversation-cache.ts`: the conversations kept in memory, and the check for whether a fresh copy changed anything.
 24. `src/lib/shortcuts.ts`: the keyboard shortcuts, which key presses they answer to, and when they wait because someone is typing.
-25. `src/lib/greeting.ts`: the greeting on the home screen, picked once per visit from the time of day.
+25. `src/lib/greeting.ts`: the greeting on the home screen, picked once per visit from the time of day, the first name it uses, and when "Add your name" shows.
 26. `src/lib/home-cards.ts`: the four home screen cards, and the link under each: "Learn more", or "Sign in to use this" for a guest.
 27. `src/lib/settings-items.ts`: every Settings item, its kind, the page it sits in, and whether it is available.
 28. `src/lib/spelling.ts`, with `src/components/use-spelling.ts`: the Auto-correct spelling setting.
@@ -214,7 +214,7 @@ npm run build
 
 The build works without the Supabase values and then uses the fake provider.
 
-`npm run test` runs the unit tests for date grouping, conversation search, memory search and filters, plain-text copy, the theme default and the script that applies it, menu keys, documentation links, the conversation cache, the keyboard shortcuts, how many recent conversations fit in the sidebar, with Settings open or closed, the Settings panel's share of the sidebar, the search in the dialog with every conversation, the greeting, the Settings list with its pages inside pages and what guests see, the spelling setting, the sidebar's collapsed choice, the sign-in state with the fake provider and guests, the token on every request, the 401 redirect, and the account row's lines. CI runs the same commands on every pull request.
+`npm run test` runs the unit tests for date grouping, conversation search, memory search and filters, plain-text copy, the theme default and the script that applies it, menu keys, documentation links, the conversation cache, the keyboard shortcuts, how many recent conversations fit in the sidebar, with Settings open or closed, the Settings panel's share of the sidebar, the search in the dialog with every conversation, the greeting with its first-name rule and the "Add your name" link, the Settings list with its pages inside pages and what guests see, the spelling setting, the sidebar's collapsed choice, the sign-in state with the fake provider and guests, the token on every request, the 401 redirect, and the account row's lines. CI runs the same commands on every pull request.
 
 ## Configuration
 

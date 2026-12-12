@@ -54,6 +54,38 @@ export function greetingText(kind: GreetingKind, name: string | null): string {
   return `${parts.before}${parts.name ?? ""}${parts.after}`;
 }
 
+/** The longest first name the greeting shows, ellipsis included. */
+export const FIRST_NAME_MAX = 24;
+
+/**
+ * The first word of a name, for the greeting: spaces trimmed, letters with
+ * accents kept, and a word longer than FIRST_NAME_MAX characters shortened
+ * with an ellipsis. Null when there is no name.
+ */
+export function firstName(name: string | null | undefined): string | null {
+  const word = (name ?? "").normalize("NFC").trim().split(/\s+/u)[0] ?? "";
+  if (word === "") {
+    return null;
+  }
+  const characters = Array.from(word);
+  if (characters.length <= FIRST_NAME_MAX) {
+    return word;
+  }
+  return `${characters.slice(0, FIRST_NAME_MAX - 1).join("")}\u2026`;
+}
+
+/** Whether to offer "Add your name": only with no profile name and no account name. */
+export function showAddName(profile: {
+  name: string | null;
+  accountName: string | null;
+  isGuest: boolean;
+}): boolean {
+  if (profile.isGuest) {
+    return false;
+  }
+  return firstName(profile.name) === null && firstName(profile.accountName) === null;
+}
+
 let visitGreeting: GreetingKind | null = null;
 
 /**

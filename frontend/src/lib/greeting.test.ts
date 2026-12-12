@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  FIRST_NAME_MAX,
+  firstName,
   greetingForVisit,
   greetingParts,
   greetingText,
   partOfDay,
   pickGreeting,
   resetVisitGreeting,
+  showAddName,
 } from "@/lib/greeting";
 
 function at(hour: number): () => Date {
@@ -94,5 +97,68 @@ describe("greetingForVisit", () => {
     resetVisitGreeting();
     const evening = greetingForVisit(at(21));
     expect(["evening", "welcome", "start"]).toContain(evening);
+  });
+});
+
+describe("firstName", () => {
+  it("keeps a one-word name as it is", () => {
+    expect(firstName("Sam")).toBe("Sam");
+  });
+
+  it("uses only the first word of several", () => {
+    expect(firstName("Sam Example")).toBe("Sam");
+    expect(firstName("Robin Lee Example")).toBe("Robin");
+  });
+
+  it("trims extra spaces, tabs and line breaks", () => {
+    expect(firstName("   Sam    Example  ")).toBe("Sam");
+    expect(firstName("\tSam\nExample")).toBe("Sam");
+  });
+
+  it("keeps letters with accents", () => {
+    expect(firstName("Zoë Example")).toBe("Zoë");
+    expect(firstName("Ángel Núñez")).toBe("Ángel");
+    // An accent typed as a separate mark is joined to its letter.
+    expect(firstName("Rene\u0301 Example")).toBe("Ren\u00e9");
+  });
+
+  it("shortens a very long first word with an ellipsis", () => {
+    const long = "Bartholomew".repeat(3);
+    const shown = firstName(`${long} Example`);
+    expect(shown).toBe(`${long.slice(0, FIRST_NAME_MAX - 1)}\u2026`);
+    expect(Array.from(shown ?? "")).toHaveLength(FIRST_NAME_MAX);
+    const exact = "A".repeat(FIRST_NAME_MAX);
+    expect(firstName(exact)).toBe(exact);
+    expect(Array.from(firstName("É".repeat(30)) ?? "")).toHaveLength(FIRST_NAME_MAX);
+  });
+
+  it("gives null when there is no name", () => {
+    expect(firstName(null)).toBeNull();
+    expect(firstName(undefined)).toBeNull();
+    expect(firstName("")).toBeNull();
+    expect(firstName("    ")).toBeNull();
+  });
+
+  it("greets with the first name only", () => {
+    expect(greetingText("morning", firstName("Sam Example"))).toBe("Good morning, Sam");
+    expect(greetingText("start", firstName("  Zoë  Example "))).toBe("Where shall we start, Zoë?");
+    expect(greetingText("evening", firstName(""))).toBe("Welcome back");
+  });
+});
+
+describe("showAddName", () => {
+  it("shows only when there is no profile name and no account name", () => {
+    expect(showAddName({ name: null, accountName: null, isGuest: false })).toBe(true);
+    expect(showAddName({ name: "  ", accountName: "", isGuest: false })).toBe(true);
+  });
+
+  it("hides when either name is set", () => {
+    expect(showAddName({ name: "Sam Example", accountName: null, isGuest: false })).toBe(false);
+    expect(showAddName({ name: null, accountName: "Sam Example", isGuest: false })).toBe(false);
+    expect(showAddName({ name: "Sam", accountName: "Sam Example", isGuest: false })).toBe(false);
+  });
+
+  it("never shows for guests, who keep their own note", () => {
+    expect(showAddName({ name: null, accountName: null, isGuest: true })).toBe(false);
   });
 });
