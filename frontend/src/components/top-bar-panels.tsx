@@ -1,19 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import { CloseIcon, ExternalIcon } from "@/components/icons";
 import { LogoTile } from "@/components/logo-mark";
 import { useProfile } from "@/components/profile-context";
 import { type PanelName, useShell } from "@/components/shell-context";
-import { iconButton } from "@/components/ui";
+import { iconButton, primaryButton, secondaryButton } from "@/components/ui";
+import { accountLines } from "@/lib/account";
+import { signInPath, signOut } from "@/lib/auth";
 import { docsUrl } from "@/lib/docs";
 import { SHORTCUTS, isMacPlatform, shortcutKeys } from "@/lib/shortcuts";
 
 const titles: Record<PanelName, string> = {
   help: "Help",
-  account: "Local profile",
+  account: "Account",
 };
 
 /** The id of each panel, for the buttons that open them. */
@@ -24,18 +27,31 @@ export function panelId(name: PanelName): string {
 function HelpBody({ onLeave }: { onLeave: () => void }) {
   // The panel only exists in the browser, after someone opens it.
   const mac = isMacPlatform(navigator.platform);
+  const { isGuest } = useProfile();
   return (
     <div className="flex flex-col gap-3 text-sm text-fg-muted">
       <ol className="flex list-decimal flex-col gap-1.5 pl-5 marker:text-fg-faint">
-        <li>Chat as usual. eRecall keeps facts, preferences, events and goals you share.</li>
-        <li>
-          Open{" "}
-          <Link href="/memories" onClick={onLeave} className="text-accent-text underline">
-            Memories
-          </Link>{" "}
-          to edit, archive, delete or export what it keeps.
-        </li>
-        <li>Turn on &ldquo;Use in every reply&rdquo; for how you want answers written.</li>
+        {isGuest ? (
+          <li>
+            Chat as usual. As a guest nothing is remembered;{" "}
+            <Link href="/sign-in" onClick={onLeave} className="text-accent-text underline">
+              sign in
+            </Link>{" "}
+            to keep memories.
+          </li>
+        ) : (
+          <>
+            <li>Chat as usual. eRecall keeps facts, preferences, events and goals you share.</li>
+            <li>
+              Open{" "}
+              <Link href="/memories" onClick={onLeave} className="text-accent-text underline">
+                Memories
+              </Link>{" "}
+              to edit, archive, delete or export what it keeps.
+            </li>
+            <li>Turn on &ldquo;Use in every reply&rdquo; for how you want answers written.</li>
+          </>
+        )}
         <li>Enter sends a message. Shift+Enter adds a new line.</li>
       </ol>
       <section aria-labelledby="shortcuts-label">
@@ -69,24 +85,50 @@ function HelpBody({ onLeave }: { onLeave: () => void }) {
   );
 }
 
-function AccountBody() {
-  const { name } = useProfile();
+function AccountBody({ onLeave }: { onLeave: () => void }) {
+  const profile = useProfile();
+  const router = useRouter();
+  const pathname = usePathname();
+  const lines = accountLines(profile);
+  async function leave() {
+    onLeave();
+    await signOut("here");
+    router.replace("/sign-in");
+  }
+  if (profile.isGuest) {
+    return (
+      <div className="flex items-start gap-3 text-sm text-fg-muted">
+        <LogoTile size="sidebar" />
+        <div className="flex min-w-0 flex-col gap-2">
+          <p className="truncate text-[15px] text-fg">Guest</p>
+          <p>
+            You are chatting as a guest. Memories are off, there is a daily message limit, and
+            your conversations are removed after a day. Sign in to keep them.
+          </p>
+          <Link href={signInPath(pathname)} onClick={onLeave} className={`${primaryButton} self-start`}>
+            Sign in
+          </Link>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex items-start gap-3 text-sm text-fg-muted">
       <LogoTile size="sidebar" />
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <p className="truncate text-[15px] text-fg">{name ?? "No name set"}</p>
-        <p>
-          You are using eRecall in local mode, as the local user. Your memories are kept in your own
-          database. Sign-in comes with accounts. You can change your name in Settings.
-        </p>
+      <div className="flex min-w-0 flex-col gap-2">
+        <p className="truncate text-[15px] text-fg">{lines.first}</p>
+        <p className="truncate">{lines.second}</p>
+        <p>Your conversations and memories belong to this account. Change your name in Settings.</p>
+        <button type="button" onClick={() => void leave()} className={`${secondaryButton} self-start`}>
+          Sign out
+        </button>
       </div>
     </div>
   );
 }
 
 /**
- * The small panels under the top bar: Help and the local profile. Each is a dialog
+ * The small panels under the top bar: Help and the account. Each is a dialog
  * that leaves the page usable: Escape closes it and returns focus, and so does
  * its close button; a click outside it closes it too.
  */
@@ -119,7 +161,7 @@ export function TopBarPanels() {
   if (panel === "help") {
     body = <HelpBody onLeave={() => closePanel()} />;
   } else {
-    body = <AccountBody />;
+    body = <AccountBody onLeave={() => closePanel()} />;
   }
 
   return (

@@ -9,7 +9,7 @@ from sqlalchemy import text
 from app.chat import draft_system_message
 from app.config import Settings
 from app.providers import ChatMessage, ChatReply, FakeChatProvider, ProviderError
-from tests.conftest import CLEAR_TABLES, build_app
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES, build_app
 
 
 class SwitchableProvider:
@@ -41,7 +41,9 @@ async def client(
         await connection.execute(text(CLEAR_TABLES))
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as c:
             yield c
     finally:

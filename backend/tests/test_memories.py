@@ -17,7 +17,7 @@ from app.memory import (
     build_memory_extractor,
 )
 from app.providers import ChatMessage, FakeChatProvider
-from tests.conftest import CLEAR_TABLES, build_app
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES, build_app
 from tests.test_conversations import FailingProvider
 
 
@@ -178,7 +178,7 @@ async def test_failing_extractor_does_not_change_the_chat_response(
     application, extractor = failing_app
     secret_text = "I like a very private thing"
     async with AsyncClient(
-        transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+        transport=ASGITransport(app=application), base_url="http://127.0.0.1", headers=AUTH_HEADERS
     ) as failing_client:
         conversation = (await failing_client.post("/conversations")).json()
         with caplog.at_level(logging.WARNING, logger="app.memory.service"):
@@ -210,7 +210,9 @@ async def test_extraction_is_not_scheduled_when_provider_fails(
     application.state.memory_extractor = extractor
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             conversation = (await client.post("/conversations")).json()
             response = await client.post(
@@ -228,7 +230,9 @@ async def test_extraction_can_be_turned_off(test_settings: Settings) -> None:
     try:
         assert application.state.memory_extractor is None
         async with AsyncClient(
-            transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+            transport=ASGITransport(app=application),
+            base_url="http://127.0.0.1",
+            headers=AUTH_HEADERS,
         ) as client:
             conversation = (await client.post("/conversations")).json()
             await _send(client, conversation["id"], "I like green tea")

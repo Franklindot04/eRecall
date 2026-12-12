@@ -25,7 +25,7 @@ from app.providers import (
     ProviderError,
 )
 from app.providers.fake import fake_pieces
-from tests.conftest import CLEAR_TABLES
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES
 from tests.helpers import add_memories, local_user_id
 
 MODEL = "scripted-model"
@@ -94,7 +94,9 @@ async def app(
 
 @pytest.fixture
 async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://127.0.0.1", headers=AUTH_HEADERS
+    ) as c:
         yield c
 
 
@@ -174,7 +176,11 @@ async def _disconnect_after(
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"host", b"127.0.0.1"), (b"content-type", b"application/json")],
+        "headers": [
+            (b"host", b"127.0.0.1"),
+            (b"content-type", b"application/json"),
+            (b"authorization", AUTH_HEADERS["Authorization"].encode()),
+        ],
         "client": ("127.0.0.1", 50000),
         "server": ("127.0.0.1", 80),
     }

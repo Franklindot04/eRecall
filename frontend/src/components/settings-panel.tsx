@@ -5,12 +5,14 @@ import { createPortal } from "react-dom";
 
 import { ChevronLeftIcon, CloseIcon } from "@/components/icons";
 import { type SettingsContext, SettingsEntry } from "@/components/settings-controls";
+import { useProfile } from "@/components/profile-context";
 import { useShell } from "@/components/shell-context";
 import { iconButton } from "@/components/ui";
 import {
   SETTINGS_ITEMS,
   type SettingsItem,
   findSettingsItem,
+  itemsFor,
   pageTitle,
   settingsPath,
 } from "@/lib/settings-items";
@@ -75,6 +77,7 @@ export function SettingsPanel({
   onViewAll: (opener: HTMLElement) => void;
 }) {
   const { closeSettings, settingsFocus } = useShell();
+  const { isGuest } = useProfile();
   const box = useRef<HTMLDivElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const openedForName = settingsFocus === "name";
@@ -257,7 +260,7 @@ export function SettingsPanel({
         }`}
       >
         <ItemList
-          items={current ? (current.children ?? []) : [...SETTINGS_ITEMS]}
+          items={itemsFor(current ? (current.children ?? []) : SETTINGS_ITEMS, isGuest)}
           context={current ? context : { ...context, oneLine: !narrow }}
         />
       </div>

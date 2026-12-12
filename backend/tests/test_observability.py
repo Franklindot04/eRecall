@@ -25,7 +25,7 @@ from app.observability import (
     setup_logging,
     setup_telemetry,
 )
-from tests.conftest import CLEAR_TABLES, build_app
+from tests.conftest import AUTH_HEADERS, CLEAR_TABLES, build_app
 
 
 class _Recorder(logging.Handler):
@@ -96,7 +96,7 @@ async def test_message_and_memory_text_never_reach_logs_spans_or_metrics(
     marker = f"marker{uuid.uuid4().hex}"
 
     async with AsyncClient(
-        transport=ASGITransport(app=traced_app), base_url="http://127.0.0.1"
+        transport=ASGITransport(app=traced_app), base_url="http://127.0.0.1", headers=AUTH_HEADERS
     ) as client:
         conversation = (await client.post("/conversations")).json()
         url = f"/conversations/{conversation['id']}/messages"

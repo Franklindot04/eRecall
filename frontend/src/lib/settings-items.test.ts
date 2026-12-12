@@ -7,6 +7,7 @@ import {
   type SettingsItem,
   allSettingsItems,
   findSettingsItem,
+  itemsFor,
   pageTitle,
   settingsPath,
 } from "@/lib/settings-items";
@@ -63,6 +64,7 @@ describe("the Settings list", () => {
       "Usage and limits",
       "Credits",
       "Manage accounts",
+      "Sign in",
       "Sign out",
     ]);
     expect(childLabels("help-and-legal")).toEqual([
@@ -127,12 +129,16 @@ describe("the Settings list", () => {
       .map((item) => item.id);
     expect(available).toEqual([
       "name",
+      "email",
       "theme",
       "auto-correct",
       "manage-memories",
       "conversation-count",
       "memory-count",
       "export-memories",
+      "sessions",
+      "sign-in",
+      "sign-out",
       "getting-started",
       "contact",
     ]);
@@ -147,12 +153,12 @@ describe("the Settings list", () => {
       "general",
       "memory-and-privacy",
       "storage",
+      "account",
+      "security",
       "help-and-legal",
     ]);
     expect(pages.filter((item) => !item.available).map((item) => item.id)).toEqual([
       "notifications",
-      "account",
-      "security",
       "manage-accounts",
     ]);
   });
@@ -166,11 +172,57 @@ describe("the Settings list", () => {
     expect(GETTING_STARTED_URL).toMatch(/^https:\/\/.*docs\/development\.md$/);
   });
 
-  it("sets Sign out apart at the bottom of Account", () => {
+  it("sets Sign in and Sign out apart at the bottom of Account", () => {
     const account = findSettingsItem("account")?.children ?? [];
-    const last = account[account.length - 1];
-    expect(last.id).toBe("sign-out");
-    expect(last.apart).toBe(true);
-    expect(all.filter((item) => item.apart).map((item) => item.id)).toEqual(["sign-out"]);
+    expect(account.slice(-2).map((item) => item.id)).toEqual(["sign-in", "sign-out"]);
+    expect(all.filter((item) => item.apart).map((item) => item.id)).toEqual([
+      "sign-in",
+      "sign-out",
+    ]);
+  });
+});
+
+describe("what guests and accounts see in Settings", () => {
+  function ids(items: readonly SettingsItem[]): string[] {
+    return items.map((item) => item.id);
+  }
+
+  it("hides Memory and privacy from guests", () => {
+    expect(ids(itemsFor(SETTINGS_ITEMS, true))).toEqual([
+      "profile",
+      "general",
+      "notifications",
+      "account",
+      "help-and-legal",
+    ]);
+    expect(ids(itemsFor(SETTINGS_ITEMS, false))).toContain("memory-and-privacy");
+  });
+
+  it("gives guests Sign in and accounts Sign out, Email and Security", () => {
+    const account = findSettingsItem("account")?.children ?? [];
+    const profile = findSettingsItem("profile")?.children ?? [];
+    expect(ids(itemsFor(account, true))).toEqual([
+      "usage",
+      "credits",
+      "manage-accounts",
+      "sign-in",
+    ]);
+    expect(ids(itemsFor(account, false))).toEqual([
+      "security",
+      "usage",
+      "credits",
+      "manage-accounts",
+      "sign-out",
+    ]);
+    expect(ids(itemsFor(profile, true))).toEqual(["name"]);
+    expect(ids(itemsFor(profile, false))).toEqual(["name", "email"]);
+  });
+
+  it("never shows a memories item to guests", () => {
+    const shown = (items: readonly SettingsItem[]): SettingsItem[] =>
+      itemsFor(items, true).flatMap((item) => [item, ...shown(item.children ?? [])]);
+    for (const item of shown(SETTINGS_ITEMS)) {
+      expect(item.label.toLowerCase(), item.id).not.toContain("memor");
+    }
   });
 });

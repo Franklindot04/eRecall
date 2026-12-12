@@ -19,7 +19,9 @@ import { SidebarStrip } from "@/components/sidebar-strip";
 import { SiteHeader } from "@/components/site-header";
 import { useFollowSystemTheme } from "@/components/theme-switch";
 import { TopBarPanels } from "@/components/top-bar-panels";
+import { useAuth } from "@/components/use-auth";
 import { useNarrowScreen } from "@/components/use-narrow-screen";
+import { SIGN_IN_PATH, signInPath } from "@/lib/auth";
 import { isMacPlatform, isTypingTarget, shortcutFor } from "@/lib/shortcuts";
 import {
   applySidebarCollapsed,
@@ -39,8 +41,36 @@ const TOUCH_QUERY = "(hover: none), (pointer: coarse)";
  * over the page.
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  // The sign-in page stands on its own, without the sidebar or the top bar.
+  if (pathname === SIGN_IN_PATH) {
+    return <>{children}</>;
+  }
+  return <SignedIn>{children}</SignedIn>;
+}
+
+/**
+ * Shows the app once someone is signed in, as an account or a guest. Until the
+ * session is read the frame stays empty; with nobody signed in, the sign-in
+ * page opens and brings the user back here afterwards. Everything below is
+ * drawn again for a different account, so nothing of one account is kept for
+ * the next.
+ */
+function SignedIn({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (auth.status === "signed-out") {
+      router.replace(signInPath(`${window.location.pathname}${window.location.search}`));
+    }
+  }, [auth.status, router]);
+
+  if (auth.status !== "user" && auth.status !== "guest") {
+    return <div className="app-height bg-frame" aria-busy="true" />;
+  }
   return (
-    <ShellProvider>
+    <ShellProvider key={auth.status === "user" ? auth.subject : "guest"}>
       <ProfileProvider>
         <ConversationsProvider>
           <Frame>{children}</Frame>

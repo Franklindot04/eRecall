@@ -8,12 +8,12 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 from starlette.background import BackgroundTask
@@ -22,8 +22,9 @@ from app.chat import draft_system_message
 from app.config import Settings
 from app.db.models import Conversation, Memory, Message, MessageRole, User
 from app.dependencies import (
+    CurrentUserDep,
+    CurrentUserIdDep,
     EmbedderDep,
-    LocalUserDep,
     MemoryExtractorDep,
     MemoryReconcilerDep,
     ProviderDep,
@@ -74,9 +75,9 @@ async def _load_conversation(
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ConversationSummary)
 async def create_conversation(
-    session: SessionDep, user_id: LocalUserDep, body: ConversationCreate | None = None
+    session: SessionDep, user_id: CurrentUserIdDep, body: ConversationCreate | None = None
 ) -> Conversation:
-    """Create a conversation for the local user."""
+    """Create a conversation for the current user."""
     conversation = Conversation(user_id=user_id, title=body.title if body else None)
     session.add(conversation)
     await session.commit()
@@ -84,8 +85,8 @@ async def create_conversation(
 
 
 @router.get("", response_model=list[ConversationSummary])
-async def list_conversations(session: SessionDep, user_id: LocalUserDep) -> list[Conversation]:
-    """List the local user's conversations by last activity, newest first.
+async def list_conversations(session: SessionDep, user_id: CurrentUserIdDep) -> list[Conversation]:
+    """List the current user's conversations by last activity, newest first.
 
     Sending a message sets a conversation's ``updated_at``, so the conversation
     used last comes first.
@@ -100,7 +101,7 @@ async def list_conversations(session: SessionDep, user_id: LocalUserDep) -> list
 
 @router.get("/{conversation_id}", response_model=ConversationDetail)
 async def get_conversation(
-    conversation_id: uuid.UUID, session: SessionDep, user_id: LocalUserDep
+    conversation_id: uuid.UUID, session: SessionDep, user_id: CurrentUserIdDep
 ) -> Conversation:
     """Return one conversation with its messages in order."""
     return await _load_conversation(session, conversation_id, user_id)
@@ -115,7 +116,7 @@ async def get_conversation(
 async def delete_conversation(
     conversation_id: uuid.UUID,
     session: SessionDep,
-    user_id: LocalUserDep,
+    user_id: CurrentUserIdDep,
     vector_store: VectorStoreDep,
 ) -> Response:
     """Delete a conversation with its messages, their memories and the memories' vectors.
@@ -163,24 +164,27 @@ async def _prepare_reply(
     embedder: EmbeddingProvider,
     vector_store: VectorStore,
     settings: Settings,
+    use_memories: bool,
 ) -> tuple[list[Memory], list[ChatMessage]]:
     """Find the memories for a user message and build what the provider is sent.
 
     The provider gets, in order: the draft instruction, ending with one line
     that gives the user's name when a name is set, the related memories as one
     system message when there are any, and the conversation. Neither system
-    message is stored.
+    message is stored. Without `use_memories` (guests), no memories are looked up.
     """
-    memories = await retrieve_memories(
-        session,
-        embedder,
-        vector_store,
-        user_id,
-        user_message.content,
-        limit=settings.retrieval_limit,
-        min_similarity=settings.retrieval_min_similarity,
-        every_reply_limit=settings.every_reply_limit,
-    )
+    memories: list[Memory] = []
+    if use_memories:
+        memories = await retrieve_memories(
+            session,
+            embedder,
+            vector_store,
+            user_id,
+            user_message.content,
+            limit=settings.retrieval_limit,
+            min_similarity=settings.retrieval_min_similarity,
+            every_reply_limit=settings.every_reply_limit,
+        )
     user = await session.get(User, user_id)
     display_name = name_or_none(user, settings.local_user_name) if user else None
     history = [draft_system_message(display_name)]
@@ -231,7 +235,7 @@ async def _reply_to_user_message(
     request: Request,
     background_tasks: BackgroundTasks,
     session: AsyncSession,
-    user_id: uuid.UUID,
+    user: User,
     provider: ProviderDep,
     extractor: MemoryExtractorDep,
     reconciler: MemoryReconcilerDep,
@@ -251,7 +255,11 @@ async def _reply_to_user_message(
     The work runs inside a "chat.reply" span that records the number of
     messages and memories sent, the model and the status code. A sent reply is
     counted, with its duration and the number of memories used.
+
+    Guests get no memories: none are looked up and none are extracted.
     """
+    if user.is_guest:
+        extractor = None
     with tracer.start_as_current_span(
         "chat.reply", record_exception=False, set_status_on_exception=False
     ) as span:
@@ -260,10 +268,11 @@ async def _reply_to_user_message(
             session=session,
             conversation=conversation,
             user_message=user_message,
-            user_id=user_id,
+            user_id=user.id,
             embedder=embedder,
             vector_store=vector_store,
             settings=settings,
+            use_memories=not user.is_guest,
         )
         span.set_attribute("erecall.messages", len(history))
         span.set_attribute("erecall.memories_used", len(memories))
@@ -329,7 +338,10 @@ def _unanswered_message(conversation: Conversation) -> Message:
     "/{conversation_id}/messages",
     status_code=status.HTTP_201_CREATED,
     response_model=MessageExchange,
-    responses={502: {"description": "The language model provider failed."}},
+    responses={
+        429: {"description": "A guest reached the daily message limit."},
+        502: {"description": "The language model provider failed."},
+    },
 )
 async def send_message(
     conversation_id: uuid.UUID,
@@ -337,7 +349,7 @@ async def send_message(
     request: Request,
     background_tasks: BackgroundTasks,
     session: SessionDep,
-    user_id: LocalUserDep,
+    user: CurrentUserDep,
     provider: ProviderDep,
     extractor: MemoryExtractorDep,
     reconciler: MemoryReconcilerDep,
@@ -352,7 +364,8 @@ async def send_message(
     A failed reply can be asked for again with ``POST /{conversation_id}/reply``,
     which does not store the message a second time.
     """
-    conversation = await _load_conversation(session, conversation_id, user_id)
+    await _check_guest_limit(session, user, settings)
+    conversation = await _load_conversation(session, conversation_id, user.id)
     user_message = await _store_user_message(session, conversation, body.content)
 
     return await _reply_to_user_message(
@@ -362,7 +375,7 @@ async def send_message(
         request=request,
         background_tasks=background_tasks,
         session=session,
-        user_id=user_id,
+        user=user,
         provider=provider,
         extractor=extractor,
         reconciler=reconciler,
@@ -387,7 +400,7 @@ async def request_reply(
     request: Request,
     background_tasks: BackgroundTasks,
     session: SessionDep,
-    user_id: LocalUserDep,
+    user: CurrentUserDep,
     provider: ProviderDep,
     extractor: MemoryExtractorDep,
     reconciler: MemoryReconcilerDep,
@@ -401,7 +414,7 @@ async def request_reply(
     so nothing but the reply is added. Returns 409 when the conversation has no
     messages or its last message is already a reply.
     """
-    conversation = await _load_conversation(session, conversation_id, user_id)
+    conversation = await _load_conversation(session, conversation_id, user.id)
     user_message = _unanswered_message(conversation)
 
     return await _reply_to_user_message(
@@ -411,7 +424,7 @@ async def request_reply(
         request=request,
         background_tasks=background_tasks,
         session=session,
-        user_id=user_id,
+        user=user,
         provider=provider,
         extractor=extractor,
         reconciler=reconciler,
@@ -419,6 +432,39 @@ async def request_reply(
         vector_store=vector_store,
         settings=settings,
     )
+
+
+GUEST_WINDOW = timedelta(hours=24)
+
+
+async def _check_guest_limit(session: AsyncSession, user: User, settings: Settings) -> None:
+    """Answer 429 when a guest has sent ERECALL_GUEST_DAILY_MESSAGES in the last 24 hours.
+
+    Signed-in users have no limit. Asking again for a reply sends no new message,
+    so it is not counted.
+    """
+    if not user.is_guest:
+        return
+    since = datetime.now(UTC) - GUEST_WINDOW
+    sent = await session.scalar(
+        select(func.count())
+        .select_from(Message)
+        .join(Conversation, Message.conversation_id == Conversation.id)
+        .where(
+            Conversation.user_id == user.id,
+            Message.role == MessageRole.USER.value,
+            Message.created_at > since,
+        )
+    )
+    limit = settings.guest_daily_messages
+    if (sent or 0) >= limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"Guests can send {limit} messages a day, and you have reached the limit. "
+                "Sign in to keep chatting."
+            ),
+        )
 
 
 # Streamed replies
@@ -489,6 +535,7 @@ async def _write_streamed_reply(
     embedder: EmbeddingProvider,
     vector_store: VectorStore,
     settings: Settings,
+    use_memories: bool,
     events: asyncio.Queue[StreamEvent | None],
     stop: asyncio.Event,
 ) -> None:
@@ -503,8 +550,11 @@ async def _write_streamed_reply(
     was written yet, nothing is stored. A provider failure stores nothing.
     Retrieval, the instruction, ``updated_at``, the "chat.reply" span and the
     reply metrics are the same as for a reply that is not streamed. Memory
-    extraction runs after "done", in this task.
+    extraction runs after "done", in this task. Without `use_memories` (guests),
+    no memories are looked up or extracted.
     """
+    if not use_memories:
+        extractor = None
     stored = False
     stopped = False
     try:
@@ -524,6 +574,7 @@ async def _write_streamed_reply(
                     embedder=embedder,
                     vector_store=vector_store,
                     settings=settings,
+                    use_memories=use_memories,
                 )
                 span.set_attribute("erecall.messages", len(history))
                 span.set_attribute("erecall.memories_used", len(memories))
@@ -620,7 +671,7 @@ def _stream_reply(
     request: Request,
     conversation: Conversation,
     user_message: Message,
-    user_id: uuid.UUID,
+    user: User,
     provider: ChatProvider,
     extractor: MemoryExtractor | None,
     reconciler: MemoryReconciler,
@@ -641,13 +692,14 @@ def _stream_reply(
             session_factory=request.app.state.session_factory,
             conversation_id=conversation.id,
             user_message_id=user_message.id,
-            user_id=user_id,
+            user_id=user.id,
             provider=provider,
             extractor=extractor,
             reconciler=reconciler,
             embedder=embedder,
             vector_store=vector_store,
             settings=settings,
+            use_memories=not user.is_guest,
             events=events,
             stop=stop,
         )
@@ -679,14 +731,17 @@ STREAM_RESPONSES: dict[int | str, dict[str, Any]] = {
 @router.post(
     "/{conversation_id}/messages/stream",
     response_class=StreamingResponse,
-    responses=STREAM_RESPONSES,
+    responses={
+        **STREAM_RESPONSES,
+        429: {"description": "A guest reached the daily message limit."},
+    },
 )
 async def send_message_stream(
     conversation_id: uuid.UUID,
     body: MessageCreate,
     request: Request,
     session: SessionDep,
-    user_id: LocalUserDep,
+    user: CurrentUserDep,
     provider: ProviderDep,
     extractor: MemoryExtractorDep,
     reconciler: MemoryReconcilerDep,
@@ -699,13 +754,14 @@ async def send_message_stream(
     The user message is stored as for ``POST /{conversation_id}/messages``,
     before the stream starts, so it is kept when the reply fails or stops.
     """
-    conversation = await _load_conversation(session, conversation_id, user_id)
+    await _check_guest_limit(session, user, settings)
+    conversation = await _load_conversation(session, conversation_id, user.id)
     user_message = await _store_user_message(session, conversation, body.content)
     return _stream_reply(
         request=request,
         conversation=conversation,
         user_message=user_message,
-        user_id=user_id,
+        user=user,
         provider=provider,
         extractor=extractor,
         reconciler=reconciler,
@@ -727,7 +783,7 @@ async def request_reply_stream(
     conversation_id: uuid.UUID,
     request: Request,
     session: SessionDep,
-    user_id: LocalUserDep,
+    user: CurrentUserDep,
     provider: ProviderDep,
     extractor: MemoryExtractorDep,
     reconciler: MemoryReconcilerDep,
@@ -740,13 +796,13 @@ async def request_reply_stream(
     The streamed form of ``POST /{conversation_id}/reply``: 409 when there is
     no unanswered message, and nothing but the reply is added.
     """
-    conversation = await _load_conversation(session, conversation_id, user_id)
+    conversation = await _load_conversation(session, conversation_id, user.id)
     user_message = _unanswered_message(conversation)
     return _stream_reply(
         request=request,
         conversation=conversation,
         user_message=user_message,
-        user_id=user_id,
+        user=user,
         provider=provider,
         extractor=extractor,
         reconciler=reconciler,

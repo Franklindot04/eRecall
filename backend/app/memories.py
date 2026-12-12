@@ -4,19 +4,31 @@ import logging
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Conversation, Memory, Message
-from app.dependencies import EmbedderDep, LocalUserDep, SessionDep, VectorStoreDep
+from app.dependencies import (
+    CurrentUserIdDep,
+    EmbedderDep,
+    SessionDep,
+    VectorStoreDep,
+    require_account,
+)
 from app.memory import index_memories
 from app.schemas import MemoryExport, MemoryExportItem, MemoryRead, MemoryUpdate
 from app.vectors import VectorStore
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/memories", tags=["memories"])
+# Guests get 403 on every memories route: memories need an account.
+router = APIRouter(
+    prefix="/memories",
+    tags=["memories"],
+    dependencies=[Depends(require_account)],
+    responses={403: {"description": "Guests have no memories."}},
+)
 
 EXPORT_FILE_NAME = "erecall-memories.json"
 USER_EDIT_CONFIDENCE = 1.0
@@ -64,11 +76,11 @@ async def _read_one(session: AsyncSession, memory: Memory) -> MemoryRead:
 @router.get("", response_model=list[MemoryRead])
 async def list_memories(
     session: SessionDep,
-    user_id: LocalUserDep,
+    user_id: CurrentUserIdDep,
     conversation_id: uuid.UUID | None = None,
     status: StatusFilter = "active",
 ) -> list[MemoryRead]:
-    """List the local user's memories, newest first.
+    """List the current user's memories, newest first.
 
     status is active (the default), archived or all. Pass conversation_id to see
     only the memories that came from one conversation.
@@ -94,8 +106,8 @@ async def list_memories(
     response_model=MemoryExport,
     responses={200: {"description": "A JSON file named erecall-memories.json."}},
 )
-async def export_memories(session: SessionDep, user_id: LocalUserDep) -> Response:
-    """Download every memory of the local user, active and archived, as a JSON file.
+async def export_memories(session: SessionDep, user_id: CurrentUserIdDep) -> Response:
+    """Download every memory of the current user, active and archived, as a JSON file.
 
     Each memory carries its source message text and conversation. Vectors are
     never included.
@@ -143,7 +155,7 @@ async def update_memory(
     memory_id: uuid.UUID,
     body: MemoryUpdate,
     session: SessionDep,
-    user_id: LocalUserDep,
+    user_id: CurrentUserIdDep,
     embedder: EmbedderDep,
     vector_store: VectorStoreDep,
 ) -> MemoryRead:
@@ -206,7 +218,10 @@ async def _remove_vector(vector_store: VectorStore, memory_id: uuid.UUID) -> Non
     responses={404: {"description": "Memory not found."}},
 )
 async def delete_memory(
-    memory_id: uuid.UUID, session: SessionDep, user_id: LocalUserDep, vector_store: VectorStoreDep
+    memory_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserIdDep,
+    vector_store: VectorStoreDep,
 ) -> Response:
     """Delete a memory and remove its vector from the vector store."""
     memory = await _load(session, memory_id, user_id)

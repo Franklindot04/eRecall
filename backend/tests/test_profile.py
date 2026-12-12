@@ -11,7 +11,7 @@ from app.db.models import User
 from app.names import clean_display_name
 from app.profile import initials
 from app.providers import ChatMessage, ChatReply, FakeChatProvider
-from tests.conftest import _clear_tables, build_app
+from tests.conftest import AUTH_HEADERS, TEST_EMAIL, _clear_tables, build_app
 from tests.helpers import local_user_id
 
 PLACEHOLDER = "Local user"
@@ -61,7 +61,7 @@ async def application(
 @pytest.fixture
 async def client(application: FastAPI) -> AsyncIterator[AsyncClient]:
     async with AsyncClient(
-        transport=ASGITransport(app=application), base_url="http://127.0.0.1"
+        transport=ASGITransport(app=application), base_url="http://127.0.0.1", headers=AUTH_HEADERS
     ) as c:
         yield c
 
@@ -70,18 +70,26 @@ async def test_no_name_is_set_while_the_placeholder_is_kept(client: AsyncClient)
     response = await client.get("/profile")
 
     assert response.status_code == 200
-    assert response.json() == {"display_name": None, "initials": None}
+    assert response.json() == {
+        "display_name": None,
+        "initials": None,
+        "email": TEST_EMAIL,
+        "is_guest": False,
+    }
 
 
 async def test_patch_trims_and_saves_the_name(client: AsyncClient) -> None:
     response = await client.patch("/profile", json={"display_name": "  Sam Example  "})
 
     assert response.status_code == 200
-    assert response.json() == {"display_name": "Sam Example", "initials": "SE"}
-    assert (await client.get("/profile")).json() == {
+    expected = {
         "display_name": "Sam Example",
         "initials": "SE",
+        "email": TEST_EMAIL,
+        "is_guest": False,
     }
+    assert response.json() == expected
+    assert (await client.get("/profile")).json() == expected
 
 
 async def test_a_name_of_60_characters_is_accepted(client: AsyncClient) -> None:

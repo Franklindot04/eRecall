@@ -171,10 +171,13 @@ DisplayName = Annotated[
 
 
 class ProfileRead(BaseModel):
-    """The local profile. Both fields are null while no name is set."""
+    """The current user's profile. The name and initials are null while no name is set."""
 
     display_name: str | None
     initials: str | None
+    # The account's email. Null for guests.
+    email: str | None
+    is_guest: bool
 
 
 class ProfileUpdate(BaseModel):
@@ -183,3 +186,11 @@ class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName
+
+
+class GuestSession(BaseModel):
+    """A new guest's token, shown once, and its limits."""
+
+    token: str
+    expires_at: datetime
+    daily_messages: int

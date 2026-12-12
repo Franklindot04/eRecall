@@ -61,7 +61,8 @@ export function SiteHeader({
   const router = useRouter();
   const { sending, select } = useConversations();
   const { panel, openPanel, closePanel, requestPrompt } = useShell();
-  const { name } = useProfile();
+  const { name, email, isGuest } = useProfile();
+  const accountLabel = isGuest ? "Guest" : (name ?? email ?? "Account");
 
   // Home is the home screen: a new conversation.
   function goHome(event?: MouseEvent) {
@@ -89,9 +90,10 @@ export function SiteHeader({
     }
   }
 
+  // Guests have no memories, so they get no link to them.
   const pages = [
     { href: "/", label: "Home", onClick: goHome },
-    { href: "/memories", label: "Memories", onClick: undefined },
+    ...(isGuest ? [] : [{ href: "/memories", label: "Memories", onClick: undefined }]),
   ];
   const helpOpen = panel === "help";
   // While the sidebar, and with it the account row, is out of sight (the
@@ -183,8 +185,8 @@ export function SiteHeader({
             aria-haspopup="dialog"
             aria-expanded={panel === "account"}
             aria-controls={panel === "account" ? panelId("account") : undefined}
-            aria-label={name ? `Account: ${name}` : "Account: local profile"}
-            title={name ?? "Local profile"}
+            aria-label={`Account: ${accountLabel}`}
+            title={accountLabel}
             className={avatar}
           >
             <AccountMark />
@@ -201,7 +203,7 @@ export function SiteHeader({
                 onSelect: onOpenSettings,
               },
               {
-                label: "Local profile",
+                label: "Account",
                 icon: <UserIcon size={15} />,
                 onSelect: () => openPanel("account", focusedElement()),
               },
@@ -217,7 +219,9 @@ export function SiteHeader({
             label="Pages and help"
             items={[
               { label: "Home", onSelect: () => goHome() },
-              { label: "Memories", onSelect: () => router.push("/memories") },
+              ...(isGuest
+                ? []
+                : [{ label: "Memories", onSelect: () => router.push("/memories") }]),
               { label: "Help", onSelect: () => openPanel("help", focusedElement()) },
             ]}
             buttonClassName={iconButton}

@@ -1,28 +1,40 @@
 # Backend
 
-This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It stores conversations, messages and memories in PostgreSQL, gets replies from a chat provider, extracts memories from user messages, and retrieves related memories for each new message.
+This folder holds the eRecall API, built with Python, FastAPI and Pydantic. It signs requests in as accounts or guests, stores each user's conversations, messages and memories in PostgreSQL, gets replies from a chat provider, extracts memories from user messages, and retrieves related memories for each new message.
 
 ## Endpoints
 
 | Method and path | What it does |
 | --- | --- |
-| `GET /health` | Returns `{"status": "ok"}`. |
-| `POST /conversations` | Creates a conversation for the local user. Body: `{"title": "..."}`, optional. |
+| `GET /health` | Returns `{"status": "ok"}`. Needs no token. |
+| `POST /auth/guest` | Starts a guest session. Needs no token. Returns 201 with `token`, shown only this once, `expires_at` and `daily_messages`. Only a hash of the token is stored. See [Accounts and guests](#accounts-and-guests). |
+| `POST /conversations` | Creates a conversation for the current user. Body: `{"title": "..."}`, optional. |
 | `GET /conversations` | Lists conversations by last activity, newest first. Each stored message sets the conversation's `updated_at`. |
 | `GET /conversations/{id}` | Returns one conversation with its messages, oldest first. 404 if it does not exist. |
-| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. The draft instruction is sent first, then the related memories as one system message; neither is stored. Returns the user message, the reply, and `memories_used`: a list of `{id, type, content, applies_to_every_reply}` for the memories that were sent, every-reply memories first. Returns 502 with a plain message if the provider fails; the user message is kept, and `POST /conversations/{id}/reply` asks for the reply again. After a successful reply, memory extraction for the user message runs in the background. |
+| `POST /conversations/{id}/messages` | Body: `{"content": "..."}`, 1 to 8000 characters. Stores the user message, sends the whole conversation to the provider, stores the reply and returns both. The draft instruction is sent first, then the related memories as one system message; neither is stored. Returns the user message, the reply, and `memories_used`: a list of `{id, type, content, applies_to_every_reply}` for the memories that were sent, every-reply memories first. Returns 429 for a guest who has reached the daily limit, with nothing stored. Returns 502 with a plain message if the provider fails; the user message is kept, and `POST /conversations/{id}/reply` asks for the reply again. After a successful reply, memory extraction for the user message runs in the background. |
 | `POST /conversations/{id}/reply` | Asks again for a reply to the last message, when it is a user message without a reply, such as after a 502. Uses the same steps as sending a message and does not store the user message again. Returns 200 with the same body as sending a message, where `user_message` is the one already stored; 404 if the conversation does not exist; 409 when it has no messages or its last message is already a reply; 502 if the provider fails, with nothing new stored. |
-| `POST /conversations/{id}/messages/stream` | The streamed form of `POST /conversations/{id}/messages`. Same body and same checks: 404 and 422 come back as normal JSON before any event. Stores the user message first, then answers with server-sent events (`text/event-stream`) as the reply is written. See [Streamed replies](#streamed-replies). |
+| `POST /conversations/{id}/messages/stream` | The streamed form of `POST /conversations/{id}/messages`. Same body and same checks: 404, 422 and the guest 429 come back as normal JSON before any event. Stores the user message first, then answers with server-sent events (`text/event-stream`) as the reply is written. See [Streamed replies](#streamed-replies). |
 | `POST /conversations/{id}/reply/stream` | The streamed form of `POST /conversations/{id}/reply`, for a last message without a reply. 404 and 409 come back as normal JSON before any event; nothing but the reply is added. |
 | `DELETE /conversations/{id}` | Deletes a conversation with its messages and their memories. Each memory's vector is removed from the vector store first. Returns 204, or 404 if it does not exist. |
-| `GET /memories` | Lists the local user's memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `edited`, `applies_to_every_reply`, `created_at`, `updated_at`, `source_message_id`, `conversation_id` and `conversation_title`. Query parameter `status` is `active` (the default), `archived` or `all`. Optional `conversation_id` limits the list to one conversation. |
+| `GET /memories` | Lists the current user's memories, newest first, with `id`, `type`, `content`, `confidence`, `status`, `edited`, `applies_to_every_reply`, `created_at`, `updated_at`, `source_message_id`, `conversation_id` and `conversation_title`. Query parameter `status` is `active` (the default), `archived` or `all`. Optional `conversation_id` limits the list to one conversation. |
 | `PATCH /memories/{id}` | Body: any of `content` (1 to 500 characters), `type`, `status` (`active` or `archived`) and `applies_to_every_reply` (`true` or `false`). New content is embedded again and its vector upserted. A change to content or type sets `edited` to true and `confidence` to 1.0; changing `applies_to_every_reply` does not. A status change is copied to the vector store. Returns the memory, or 404. |
 | `DELETE /memories/{id}` | Deletes the memory and its vector. Returns 204, or 404. |
 | `GET /memories/export` | Downloads every memory, active and archived, as `erecall-memories.json`: `{"memories": [...]}` with type, content, confidence, status, `edited`, `applies_to_every_reply`, `created_at`, `updated_at`, the source message id and text, and the conversation id and title. Vectors are never included. |
-| `GET /profile` | Returns the local user's `display_name` and `initials` (up to two capital letters, from the first and last words). Both are `null` while no name is set, which is while the name is still the placeholder in `ERECALL_LOCAL_USER_NAME`. |
+| `GET /profile` | Returns the current user's `display_name` and `initials` (up to two capital letters, from the first and last words), `email` (`null` for guests) and `is_guest`. The name and initials are `null` while no name is set: while the name is empty, as for new accounts and guests, or still the placeholder in `ERECALL_LOCAL_USER_NAME`. |
 | `PATCH /profile` | Body: `{"display_name": "..."}`. The name is trimmed and must be 1 to 60 characters; anything else, or any other field, returns 422 and changes nothing. Returns the profile as `GET /profile` does. |
 
-A conversation without a title takes the start of its first message as its title. Every route works on the local user's data only; another user's conversation or memory returns 404.
+Every route except `/health` and `POST /auth/guest` needs `Authorization: Bearer <token>` or `Authorization: Guest <token>`, and answers 401 without a valid one. The `/memories` routes answer 403 for guests. A conversation without a title takes the start of its first message as its title. Every route works on the current user's data only; another user's conversation or memory returns 404.
+
+## Accounts and guests
+
+1. `ERECALL_AUTH_PROVIDER` picks how bearer tokens are checked. `supabase` checks a Supabase access token's signature against the public keys at `{ERECALL_AUTH_ISSUER}/.well-known/jwks.json` (kept for ten minutes and read again for an unknown key id), its issuer, its audience (`ERECALL_AUTH_AUDIENCE`) and its expiry. Only ES256, RS256 and EdDSA are accepted. It never calls the Supabase API and needs no secret. `fake`, the default, accepts `fake:<subject>:<email>` and is for tests and local work only; it refuses to load with any other setting.
+2. The first request from a new subject creates its user, with an empty name, the token's email and `last_seen_at`. The stored email follows the token's. `last_seen_at` is written at most every five minutes.
+3. With `ERECALL_CLAIM_LOCAL_DATA=true`, the first signed-in account with a confirmed email takes over the local user (the oldest user) while it has no account, so the data kept before accounts moves to that account. It happens once; later accounts get new users. It is off by default.
+4. Guests start with `POST /auth/guest` and send `Authorization: Guest <token>`. They can chat. They get no memories: none are looked up for their replies, none are extracted from their messages, and the `/memories` routes answer 403.
+5. A guest can send `ERECALL_GUEST_DAILY_MESSAGES` messages (default 20) in any 24 hours. The next one gets 429 with "Guests can send 20 messages a day, and you have reached the limit. Sign in to keep chatting." Asking again for a reply is not counted. The limit is per guest, and anyone can start a new guest, so put a rate limit in front of `POST /auth/guest` before the app is public.
+6. A guest's token stops working `ERECALL_GUEST_RETENTION_HOURS` (default 24) after it was started. [Remove expired guests](#remove-expired-guests) deletes them with their conversations.
+
+See [ADR 0014](../docs/adr/0014-hosted-identity-behind-an-auth-interface.md).
 
 Every message has `stopped`, true for a streamed reply that was stopped before it was finished.
 
@@ -56,29 +68,31 @@ See [ADR 0013](../docs/adr/0013-stream-replies-with-server-sent-events.md).
 
 ## What is here
 
-1. `app/main.py`: builds the FastAPI app, the database engine, the chat provider, the embedding provider, the vector store and CORS.
+1. `app/main.py`: builds the FastAPI app, the database engine, the chat provider, the embedding provider, the vector store, the auth provider and CORS.
 2. `app/config.py`: reads settings from environment variables and `backend/.env` with pydantic-settings.
-3. `app/dependencies.py`: request dependencies shared by the routes.
+3. `app/dependencies.py`: request dependencies shared by the routes, including the current user from the Authorization header, and the 403 for guests.
 4. `app/conversations.py`: the conversation routes.
 5. `app/memories.py`: the memory routes.
 6. `app/profile.py`: the profile routes, the display name and the initials.
-7. `app/schemas.py`: request and response models.
-8. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, finding the local user, and the session factory.
-9. `app/providers/`: the `ChatProvider` protocol with its `reply` and `stream` methods, `ChatStream`, `FakeChatProvider` and `CompatibleChatProvider`.
-10. `app/chat/`: the instruction sent first with every chat request: the draft guidance and, when a name is set, the line with the user's name.
-11. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the `MemoryReconciler` protocol with `FakeMemoryReconciler` and `LanguageModelMemoryReconciler` in `reconcile.py`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
-12. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
-13. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
-14. `app/maintenance/`: upkeep commands: removing empty conversations and archiving old event memories.
-15. `app/observability/`: JSON log lines, the request log line, OpenTelemetry set-up, the metrics, and the wrappers that trace provider calls.
-16. `app/evals/`: the evaluation command and its suites and scores.
-17. `evals/`: the made-up evaluation data, `extraction.json`, `retrieval.json` and `reconcile.json`, and the fake-provider limits in `thresholds.json`.
-18. `migrations/` and `alembic.ini`: database migrations.
-19. `tests/`: tests for the API, streamed replies, the providers, memory extraction, reconciliation, memory controls, embeddings, the vector store, retrieval, the draft instruction, the profile and the name line, the upkeep commands, the evaluation scores, logs and telemetry, the migrations, health and CORS.
-20. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
-21. `uv.lock`: the locked dependency versions.
-22. `.python-version`: the Python version, 3.14.
-23. `.env.example`: every backend variable, with empty values.
+7. `app/auth/`: the `AuthProvider` protocol, `SupabaseAuthProvider`, `FakeAuthProvider` and the factory that picks one.
+8. `app/accounts.py` and `app/guests.py`: finding or creating the user for a token, the take-over of the local user, guest tokens and their hashes, and the `POST /auth/guest` route.
+9. `app/schemas.py`: request and response models.
+10. `app/db/`: SQLAlchemy models for users, conversations, messages and memories, finding the local user for the take-over, and the session factory.
+11. `app/providers/`: the `ChatProvider` protocol with its `reply` and `stream` methods, `ChatStream`, `FakeChatProvider` and `CompatibleChatProvider`.
+12. `app/chat/`: the instruction sent first with every chat request: the draft guidance and, when a name is set, the line with the user's name.
+13. `app/memory/`: the `MemoryExtractor` protocol, `FakeMemoryExtractor`, `LanguageModelMemoryExtractor`, the `MemoryReconciler` protocol with `FakeMemoryReconciler` and `LanguageModelMemoryReconciler` in `reconcile.py`, the service that stores extracted memories, indexing of new memories, and retrieval in `retrieval.py`.
+14. `app/embeddings/`: the `EmbeddingProvider` protocol, `FakeEmbeddingProvider`, `CompatibleEmbeddingProvider`, and the reindex command.
+15. `app/vectors/`: the `VectorStore` protocol and `PgVectorStore`, the only code that touches the `memory_embeddings` table.
+16. `app/maintenance/`: upkeep commands: removing empty conversations, archiving old event memories and removing expired guests.
+17. `app/observability/`: JSON log lines, the request log line, OpenTelemetry set-up, the metrics, and the wrappers that trace provider calls.
+18. `app/evals/`: the evaluation command and its suites and scores.
+19. `evals/`: the made-up evaluation data, `extraction.json`, `retrieval.json` and `reconcile.json`, and the fake-provider limits in `thresholds.json`.
+20. `migrations/` and `alembic.ini`: database migrations.
+21. `tests/`: tests for the API, streamed replies, the providers, memory extraction, reconciliation, memory controls, embeddings, the vector store, retrieval, the draft instruction, the profile and the name line, the upkeep commands, the auth providers with a made-up key set, scoping between users for every route, guests and their limits, the take-over of the local user, the evaluation scores, logs and telemetry, the migrations, health and CORS.
+22. `pyproject.toml`: dependencies and the ruff, mypy and pytest settings.
+23. `uv.lock`: the locked dependency versions.
+24. `.python-version`: the Python version, 3.14.
+25. `.env.example`: every backend variable, with empty values.
 
 ## Requirements
 
@@ -156,14 +170,24 @@ The first fills in vectors only for active memories that have none. The second e
 
 ## Remove empty conversations
 
-Earlier versions of the chat page saved a conversation as soon as "New conversation" was clicked, which could leave conversations with no messages. To remove them from your local database:
+Earlier versions of the chat page saved a conversation as soon as "New conversation" was clicked, which could leave conversations with no messages. To remove them:
 
 ```bash
 uv run python -m app.maintenance.remove_empty_conversations --dry-run
 uv run python -m app.maintenance.remove_empty_conversations
+uv run python -m app.maintenance.remove_empty_conversations --user-id <user id>
 ```
 
-The first prints how many of the local user's conversations have no messages, without deleting anything. The second deletes them and prints the count. Conversations with messages are never touched. It is for local use only.
+The first prints how many conversations have no messages, for every user, without deleting anything. The second deletes them and prints the count. With `--user-id`, only that user's conversations are looked at. Conversations with messages are never touched.
+
+## Remove expired guests
+
+```bash
+uv run python -m app.maintenance.remove_expired_guests --dry-run
+uv run python -m app.maintenance.remove_expired_guests
+```
+
+The first prints how many guests were started more than `ERECALL_GUEST_RETENTION_HOURS` hours ago (default 24), without deleting anything. The second deletes them, with their conversations and messages, and prints the count. Signed-in users are never touched. Run it on a schedule, for example every hour.
 
 ## Archive old event memories
 
@@ -172,7 +196,7 @@ uv run python -m app.maintenance.archive_stale_memories --dry-run
 uv run python -m app.maintenance.archive_stale_memories
 ```
 
-The first prints how many active event memories have not changed for `ERECALL_EVENT_MEMORY_DAYS` days (default 90), without changing anything. The second archives them, sets their vectors to archived, and prints the count. Facts, preferences, goals and memories the user edited are never archived by it.
+It works across all users. The first prints how many active event memories have not changed for `ERECALL_EVENT_MEMORY_DAYS` days (default 90), without changing anything. The second archives them, sets their vectors to archived, and prints the count. Facts, preferences, goals and memories the user edited are never archived by it.
 
 ## Evaluate memory quality
 
@@ -242,7 +266,7 @@ uv run pytest
 ERECALL_LLM_PROVIDER=fake uv run python -m app.evals.run --suite all
 ```
 
-The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They run the migrations on the test database first and clear its conversation, message, memory and memory vector tables around each test. They never call a real provider. The last command runs the evaluation suites with the fake providers and fails when a score misses its limit. CI runs the same commands on every pull request, with its own PostgreSQL service.
+The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They run the migrations on the test database first and clear its conversation, message, memory and memory vector tables around each test. They sign in with the fake auth provider as the local user, and remove any other user they make. The Supabase checks use a key made in the test and served from a fake key set. They never call a real provider. The last command runs the evaluation suites with the fake providers and fails when a score misses its limit. CI runs the same commands on every pull request, with its own PostgreSQL service.
 
 ## Configuration
 
@@ -268,6 +292,12 @@ The tests need the database running and `ERECALL_TEST_DATABASE_URL` set. They ru
 | `ERECALL_EVENT_MEMORY_DAYS` | `90` | Days without a change after which the archive command archives an event memory. |
 | `ERECALL_OTEL_ENABLED` | `false` | Set to `true` to send traces and metrics with OpenTelemetry. |
 | `ERECALL_OTEL_ENDPOINT` | `http://127.0.0.1:4318` | Base URL of the OTLP HTTP receiver. `/v1/traces` and `/v1/metrics` are added to it. |
+| `ERECALL_AUTH_PROVIDER` | `fake` | `fake` (tests and local work only) or `supabase`. |
+| `ERECALL_AUTH_ISSUER` | none | Token issuer, such as `https://<project>.supabase.co/auth/v1`. Required for `supabase`. The public keys are read from `{issuer}/.well-known/jwks.json`. |
+| `ERECALL_AUTH_AUDIENCE` | `authenticated` | Expected audience of access tokens. |
+| `ERECALL_GUEST_DAILY_MESSAGES` | `20` | Messages a guest can send in any 24 hours. |
+| `ERECALL_GUEST_RETENTION_HOURS` | `24` | Hours after which a guest's token stops working and the guest can be removed. |
+| `ERECALL_CLAIM_LOCAL_DATA` | `false` | Set to `true` to let the first signed-in account take over the local user's data, once. |
 
 Environment variables take priority over `backend/.env`. Empty values count as not set.
 

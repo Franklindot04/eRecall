@@ -1,21 +1,30 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
 import { UserIcon } from "@/components/icons";
 import { useProfile } from "@/components/profile-context";
 import { SETTINGS_PANEL_ID } from "@/components/settings-panel";
 import { useShell } from "@/components/shell-context";
+import { accountLines } from "@/lib/account";
+import { signInPath } from "@/lib/auth";
 import { isUpgraded } from "@/lib/plan";
 
 /**
- * The row at the bottom of the sidebar: the avatar or initials, the name or
- * "Add your name", and "Local mode" under it. Pressing it opens Settings just
- * above it, and pressing it again closes Settings. While the user has not
- * upgraded, an "Upgrade" pill sits at its end; it is not built yet, says so
- * to screen readers, and does nothing.
+ * The row at the bottom of the sidebar: the avatar or initials, the name (or
+ * the email) and the email under it. Pressing it opens Settings just above it,
+ * and pressing it again closes Settings. While the user has not upgraded, an
+ * "Upgrade" pill sits at its end; it is not built yet, says so to screen
+ * readers, and does nothing. A guest sees "Guest" and a "Sign in" button there
+ * instead.
  */
 export function AccountRow() {
   const { settingsOpen, openSettings, closeSettings } = useShell();
-  const { name, initials } = useProfile();
+  const profile = useProfile();
+  const { initials, isGuest } = profile;
+  const lines = accountLines(profile);
+  const pathname = usePathname();
   const upgraded = isUpgraded();
 
   return (
@@ -45,11 +54,21 @@ export function AccountRow() {
           </span>
           <span className="flex min-w-0 flex-1 flex-col leading-[17px]">
             <span className="sr-only">Settings and account: </span>
-            <span className="truncate text-[14px] text-fg">{name ?? "Add your name"}</span>
-            <span className="truncate text-[12px] text-fg-muted">Local mode</span>
+            <span className="truncate text-[14px] text-fg">{lines.first}</span>
+            {lines.second && (
+              <span className="truncate text-[12px] text-fg-muted">{lines.second}</span>
+            )}
           </span>
         </button>
-        {!upgraded && (
+        {isGuest && (
+          <Link
+            href={signInPath(pathname)}
+            className="mr-2 inline-flex shrink-0 items-center rounded-[9px] border border-accent-line bg-accent-soft px-[9px] py-[3px] text-[12px] leading-4 text-accent-text hover:bg-surface-hover touch:min-h-11 touch:min-w-11 touch:justify-center"
+          >
+            Sign in
+          </Link>
+        )}
+        {!isGuest && !upgraded && (
           <button
             type="button"
             aria-disabled="true"

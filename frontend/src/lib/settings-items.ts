@@ -33,6 +33,8 @@ export type SettingsItem = {
   external?: boolean;
   /** Shown on its own, with a line above it. */
   apart?: boolean;
+  /** Shown only to signed-in accounts, or only to guests. Everyone sees it when unset. */
+  audience?: "account" | "guest";
 };
 
 export const CONTACT_EMAIL = "ajerofranklin_dev@proton.me";
@@ -65,7 +67,7 @@ function soon(id: string, label: string, kind: SettingsKind, hint?: string): Set
 export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   page("profile", "Profile", [
     { id: "name", label: "Your name", kind: "action", available: true },
-    soon("email", "Email", "action", "Comes with sign-in"),
+    { id: "email", label: "Email", kind: "action", available: true, audience: "account" },
   ]),
   page("general", "General", [
     { id: "theme", label: "Theme", kind: "action", available: true },
@@ -83,9 +85,12 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   ]),
   page("notifications", "Notifications", [
     soon("reply-ready", "When a reply is ready", "toggle"),
-    soon("memory-updates", "When a memory changes", "toggle"),
+    { ...soon("memory-updates", "When a memory changes", "toggle"), audience: "account" },
   ]),
-  page("memory-and-privacy", "Memory and privacy", [
+  page(
+    "memory-and-privacy",
+    "Memory and privacy",
+    [
     soon("memory", "Memory", "toggle", "Keep and use memories in replies"),
     soon("custom-instructions", "Custom instructions", "action"),
     {
@@ -108,17 +113,46 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
       { id: "export-memories", label: "Export memories", kind: "action", available: true },
       soon("delete-all-conversations", "Delete all conversations", "action"),
     ]),
-  ]),
+    ],
+    { audience: "account" },
+  ),
   page("account", "Account", [
-    page("security", "Security and login", [
-      soon("password", "Password", "action"),
-      soon("two-factor", "Two-factor authentication", "toggle"),
-      soon("sessions", "Active sessions", "action"),
-    ]),
+    page(
+      "security",
+      "Security and login",
+      [
+        soon("password", "Password", "action"),
+        soon("two-factor", "Two-factor authentication", "toggle"),
+        {
+          id: "sessions",
+          label: "Active sessions",
+          kind: "action",
+          available: true,
+          hint: "Sign out on every device",
+        },
+      ],
+      { audience: "account" },
+    ),
     soon("usage", "Usage and limits", "action"),
     soon("credits", "Credits", "action"),
     page("manage-accounts", "Manage accounts", [soon("add-account", "Add account", "action")]),
-    { ...soon("sign-out", "Sign out", "action"), apart: true },
+    {
+      id: "sign-in",
+      label: "Sign in",
+      kind: "action",
+      available: true,
+      hint: "Keep your conversations and memories",
+      apart: true,
+      audience: "guest",
+    },
+    {
+      id: "sign-out",
+      label: "Sign out",
+      kind: "action",
+      available: true,
+      apart: true,
+      audience: "account",
+    },
   ]),
   page("help-and-legal", "Help and legal", [
     {
@@ -143,6 +177,12 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     soon("terms", "Terms and conditions", "link"),
   ]),
 ];
+
+/** The items a signed-in account or a guest sees, at this level only. */
+export function itemsFor(items: readonly SettingsItem[], guest: boolean): SettingsItem[] {
+  const audience = guest ? "guest" : "account";
+  return items.filter((item) => item.audience === undefined || item.audience === audience);
+}
 
 /** Every item, pages first and then what they hold, in order. */
 export function allSettingsItems(items: readonly SettingsItem[] = SETTINGS_ITEMS): SettingsItem[] {

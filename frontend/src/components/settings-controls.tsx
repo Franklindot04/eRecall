@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useState } from "react";
 
 import { useConversations } from "@/components/conversations-context";
 import { ChevronRightIcon, ExternalIcon, MailIcon } from "@/components/icons";
 import { NameField } from "@/components/name-field";
+import { useProfile } from "@/components/profile-context";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { useSpelling } from "@/components/use-spelling";
 import { listMemories } from "@/lib/api";
+import { authProvider, signInPath, signOut } from "@/lib/auth";
 import { errorText } from "@/lib/errors";
 import { downloadMemoriesExport } from "@/lib/export-memories";
 import type { SettingsItem } from "@/lib/settings-items";
@@ -311,6 +314,65 @@ function ExportMemories({ item }: ControlProps) {
   );
 }
 
+function Email({ item }: ControlProps) {
+  const { email } = useProfile();
+  return (
+    <div data-settings-row={item.id} className={`${rowBase} text-fg`}>
+      <RowText label={item.label} hint={email ?? "Not set"} />
+    </div>
+  );
+}
+
+/** A row that signs out, here or on every device, then opens the sign-in page. */
+function SignOutRow({ item, everywhere }: ControlProps & { everywhere: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    await signOut(everywhere ? "everywhere" : "here");
+    router.replace("/sign-in");
+  }
+  const hint = everywhere
+    ? authProvider === "supabase"
+      ? item.hint
+      : "Sign out here. Local sign-in has no other devices."
+    : item.hint;
+  return (
+    <button
+      type="button"
+      data-settings-row={item.id}
+      aria-disabled={busy || undefined}
+      onClick={() => !busy && void run()}
+      className={rowReady}
+    >
+      <RowText label={busy ? "Signing out…" : item.label} hint={hint} />
+    </button>
+  );
+}
+
+function SignOut(props: ControlProps) {
+  return <SignOutRow {...props} everywhere={false} />;
+}
+
+function Sessions(props: ControlProps) {
+  return <SignOutRow {...props} everywhere />;
+}
+
+function SignIn({ item, context }: ControlProps) {
+  const pathname = usePathname();
+  return (
+    <Link
+      href={signInPath(pathname)}
+      data-settings-row={item.id}
+      onClick={context.onChoose}
+      className={rowReady}
+    >
+      <RowText label={item.label} hint={item.hint} />
+      <ChevronRightIcon size={16} className="shrink-0 text-fg-faint" />
+    </Link>
+  );
+}
+
 /**
  * The controls of the items that do something of their own, by item id. An
  * item is drawn with its control only while it is available.
@@ -322,6 +384,10 @@ export const SETTINGS_CONTROLS: Record<string, (props: ControlProps) => ReactNod
   "conversation-count": ConversationCount,
   "memory-count": MemoryCount,
   "export-memories": ExportMemories,
+  email: Email,
+  sessions: Sessions,
+  "sign-out": SignOut,
+  "sign-in": SignIn,
 };
 
 /** Draws one item: its control when it has one and is available, otherwise its row. */
